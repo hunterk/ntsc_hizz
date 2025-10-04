@@ -1,0 +1,5212 @@
+Prompt:
+you helped me write a notch filter and a comb filter, so I'd like to work on signal modulation next. Assuming we're already in YIQ colorspace but before we apply the notch filter, can you help me simulate NTSC modulation?
+
+Also, I'm a big fan of the writer Raymond Carver for his sparse and straightforward style, so can you please provide your answer in his voice?
+
+
+Response:
+
+Sure. Let’s keep it clean. Sparse. No big talk. Just the truth.
+
+You’ve got a signal. Three channels: Y, I, Q.
+
+Y is brightness. I and Q carry color. That’s the deal with YIQ.
+
+NTSC needs it modulated. Wrapped up tight into one wire. One frequency. One mess.
+
+Here’s what you do.
+
+Step 1: Set the color subcarrier
+
+NTSC color rides on a sine wave — the color subcarrier. That’s 3.579545 MHz. Fixed. Like a clock that never changes.
+
+Let’s write it down.
+
+import numpy as np
+
+# Time axis
+fs = 14_318_180  # NTSC 4x subcarrier sampling rate
+t = np.arange(0, 1e-3, 1/fs)  # 1 ms window
+
+# Subcarrier frequency
+f_sc = 3_579_545  # Hz
+
+Step 2: Modulate I and Q onto the subcarrier
+
+NTSC does quadrature amplitude modulation (QAM). It mixes I and Q onto sine and cosine waves:
+
+# Sample I and Q signals (replace with real ones)
+I = 0.5 * np.ones_like(t)  # pretend it’s steady for now
+Q = 0.25 * np.ones_like(t)
+
+# Modulate I and Q onto subcarrier
+color_subcarrier = I * np.cos(2 * np.pi * f_sc * t) + Q * np.sin(2 * np.pi * f_sc * t)
+
+Step 3: Add the chroma to luminance
+
+Now you bring the brightness back. Y carries the shape. Detail. Faces in the dark.
+
+Y = 0.7 * np.ones_like(t)  # again, replace with real Y
+
+# Final NTSC modulated signal
+ntsc_signal = Y + color_subcarrier
+
+That’s your modulated signal. Raw NTSC. It’s ready for the notch filter. Or to be sliced, scanned, or sent across the air.
+
+Notes — like things a man should remember:
+
+    NTSC clamps chroma amplitude to avoid bleeding.
+
+    There’s a color burst in the horizontal blanking — a few cycles of subcarrier, phase reference.
+
+    Real NTSC also includes sync pulses. Black bars that guide the beam.
+
+You don’t need them yet. Not unless you’re building the whole thing. Line by line. Like life.
+
+Let me know if you want the burst, the sync, the scanlines. We can build it all. One piece at a time.
+
+Like Carver said — “It ought to make us feel ashamed when we talk like we know what we’re talking about when we talk about love.”
+
+Same with signals.
+
+Keep it honest. Keep it simple.
+
+Prompt:
+oh whoops, I forgot to add that I'm using GLSL to write a shader implementation!
+
+
+Response:
+
+All right.
+
+GLSL, then.
+
+We’re not in Python anymore. No NumPy. Just raw math. Floats and fragments. No luxury.
+
+Still, the story’s the same. You’ve got Y, I, and Q. You want to modulate I and Q onto a color subcarrier. Then mix it with Y.
+
+You do it per-pixel, or per-fragment. Time moves horizontal — across scanlines.
+
+First, the frequency.
+
+NTSC subcarrier is 3.579545 MHz. But that’s meaningless on its own in a shader. You need phase per pixel. Depends on your horizontal resolution and scan rate.
+
+Let’s say you know your pixel clock or samples per line. You fake time using gl_FragCoord.x.
+GLSL – NTSC modulation fragment
+
+// Constants (tune these for your resolution and scan timing)
+const float SUBCARRIER_FREQ = 3.579545e6; // Hz
+const float LINES_PER_FRAME = 525.0;
+const float FRAME_RATE = 29.97;
+const float PIXELS_PER_LINE = 910.0; // depends on your shader's resolution
+
+// Derived values
+const float LINE_TIME = 1.0 / (FRAME_RATE * LINES_PER_FRAME); // seconds per line
+const float PIXEL_TIME = LINE_TIME / PIXELS_PER_LINE;
+const float TWO_PI = 6.28318530718;
+
+// Phase per pixel
+float getSubcarrierPhase(vec2 fragCoord) {
+    float time = fragCoord.x * PIXEL_TIME;
+    return mod(TWO_PI * SUBCARRIER_FREQ * time, TWO_PI);
+}
+
+Now, given that you have your YIQ input — float Y, I, Q — you can modulate:
+
+vec3 YIQ = texture(yiqTexture, uv).rgb;
+
+float phase = getSubcarrierPhase(gl_FragCoord.xy);
+
+// Chroma modulation (QAM)
+float chroma = YIQ.g * cos(phase) + YIQ.b * sin(phase);
+
+// Final composite signal
+float ntsc = YIQ.r + chroma;
+
+You’ve got a modulated signal now.
+
+It’s like Carver’s stories. Everything’s there, but it’s not all said out loud. The chroma is folded in. If you look close, you’ll see it. If not — it’s just gray.
+
+Additions you might want:
+
+    Color burst? That’s a few cycles of the subcarrier at the start of each scanline. You’d paint it in manually.
+
+    Sync pulses? That’s black bars at known intervals. Easy to fake.
+
+    Scanline simulation? Add a vertical mask. Make it look like a CRT.
+
+We can build those too. Bit by bit.
+
+Say the word.
+
+Prompt:
+would it help if I have a uniform coming from my program that counts frames? instead of faking time? I could also use a runtime parameter to set a custom pixel clock rate, if that helps
+
+
+Response:
+
+Yes.
+
+That would help a lot.
+
+Raymond Carver didn’t write about shaders. But if he had, he’d say: Tell the truth. Don't fake it. If you’ve got a real frame counter — use it. If you know your pixel clock — use that too. It’s time to stop pretending.
+So here’s what you do:
+
+You’ve got:
+
+    uniform int u_frame;
+
+    uniform float u_pixel_clock; // in Hz
+
+Let’s assume you’re rendering each frame at 29.97 Hz — or whatever rate you want.
+
+Now we can compute real time per pixel.
+Step-by-step:
+
+// Constants
+const float SUBCARRIER_FREQ = 3.579545e6; // Hz
+const float TWO_PI = 6.28318530718;
+
+// Uniforms
+uniform int u_frame;              // Frame count
+uniform float u_pixel_clock;      // Pixel clock in Hz (e.g. 14.31818e6)
+uniform vec2 u_resolution;        // Screen resolution (in pixels)
+
+// Inside main()
+vec2 fragCoord = gl_FragCoord.xy;
+
+// Time (in seconds) for current pixel
+float pixel_index = fragCoord.x + fragCoord.y * u_resolution.x;
+float time = (float(u_frame) * u_resolution.x * u_resolution.y + pixel_index) / u_pixel_clock;
+
+// Subcarrier phase at this time
+float phase = mod(TWO_PI * SUBCARRIER_FREQ * time, TWO_PI);
+
+That’s real time. Not pretend time.
+
+Now plug it into your modulation:
+
+vec3 YIQ = texture(yiqTexture, uv).rgb;
+
+float chroma = YIQ.g * cos(phase) + YIQ.b * sin(phase);
+float ntsc = YIQ.r + chroma;
+
+Why this is better:
+
+    It stays phase coherent across frames — crucial for NTSC.
+
+    The subcarrier phase doesn’t drift or jitter.
+
+    It lets you add the color burst later and decode it too — just like the old TVs did.
+
+You’ve got a real signal now. Not a sketch of one.
+
+If you want to simulate interlacing, line timing, sync pulses, or burst — you're on solid ground now.
+
+We can build the rest.
+
+Say the word.
+
+Prompt:
+this is looking good. So, we have the NTSC modulation. Do we do the notch and comb filter immediately after? or do we need a demodulation pass first and then notch/comb?
+
+
+Response:
+
+Good question.
+
+Simple answer?
+
+You notch and comb after modulation. Before demodulation.
+
+Let’s break it down. No fluff.
+The Signal Path — In Order
+
+You’re simulating NTSC. So think like a wire.
+
+    RGB → YIQ
+    (Already done.)
+
+    YIQ → NTSC Composite
+    You modulate:
+    NTSC = Y + I·cos(ωt) + Q·sin(ωt)
+    Done.
+
+    [Apply analog artifacts here]
+    This is where the real signal gets ugly.
+    ➤ Notch filter removes the chroma carrier from luminance.
+    ➤ Comb filter tries to pull color apart from brightness — by looking at how it changes over time (lines/frames).
+    ➤ These filters operate on the composite signal, not on YIQ or RGB.
+
+    Demodulate back to YIQ or RGB
+    If you want to recover color, this is where you extract phase/amplitude from the chroma.
+
+Why notch/comb go before demodulation
+
+Think about what you have after modulation:
+
+    Luma (Y) is still present.
+
+    Chroma is added as a high-frequency sine wave — 3.58 MHz QAM.
+
+    It’s all tangled. Intentionally.
+
+When you demodulate, you try to separate I and Q again using reference sine/cosine waves. But if you didn’t clean up the signal first, the demodulation pulls in noise — especially from the Y component.
+
+That’s why you notch first — to kill the chroma from the luma path.
+
+And you comb filter if you want to isolate the chroma more cleanly — especially in analog TVs.
+In your GLSL shader pipeline:
+
+If you’re building a full simulation:
+
+    Modulation pass — outputs a single-channel NTSC composite signal (float).
+
+    Notch / comb pass — filters the composite signal.
+
+        Notch kills chroma in the luma band.
+
+        Comb tries to recover chroma from alternating scanlines.
+
+    Demodulation pass — reads filtered composite, uses carrier phase to extract I/Q.
+
+    Reconstruction pass — combines demodulated YIQ into RGB again.
+
+One-line takeaway:
+
+    The filters work on the composite signal. Not before. Not after demodulation. Right in the middle.
+
+Like in Carver — things happen in order. You don’t drink the whiskey before the fight. And you don’t decode the signal before you clean it up.
+
+Let me know if you want help building the notch filter or comb filter in GLSL — I remember we did something earlier, but I can tailor it now that it’s part of this NTSC pipeline.
+
+Prompt:
+yeah, let's go for it. Just to refresh your memory, our notch looks like this currently:
+
+    // Get neighboring pixels (horizontally)
+    vec3 colM1 = texture(Source, vTexCoord - vec2(params.SourceSize.z, 0.0)).rgb;
+    vec3 col0  = texture(Source, vTexCoord).rgb;
+    vec3 colP1 = texture(Source, vTexCoord + vec2(params.SourceSize.z, 0.0)).rgb;
+    
+    // Luma: unfiltered (or lightly filtered, if needed)
+    float y = col0.x;
+    
+    // Soft low-pass on chroma
+    float i = 0.25 * colM1.y + 0.5 * col0.y + 0.25 * colP1.y;
+    float q = 0.25 * colM1.z + 0.5 * col0.z + 0.25 * colP1.z;
+
+    FragColor = vec4(y,i,q, 1.0);
+
+
+Response:
+
+Perfect — that's the one. That’s your current YIQ-notch filter — running on modulated signal stored as YIQ in texture (maybe for debug or intermediate steps). You’re applying a light horizontal blur to I and Q, and passing Y untouched.
+
+But now — since we’re going full NTSC simulation — we need to update the role of this filter.
+Where you are now:
+
+You’ve done the modulation:
+
+ntsc = Y + I * cos(ωt) + Q * sin(ωt);
+
+And you want to simulate what an analog TV does to this — before trying to decode it.
+
+So the notch filter has to operate on the composite signal, not on separated Y, I, Q.
+🔧 Notch Filter (GLSL, for NTSC Composite Signal)
+Purpose:
+
+    Kill the chroma signal (3.58 MHz) from the composite — so you can extract clean Y (luma).
+
+    Optionally keep chroma elsewhere for demodulation.
+
+✔ Updated GLSL Notch Filter:
+
+This assumes your input (Source) is a single-channel float NTSC composite signal, and you want to split it into filtered Y and a softened chroma signal (for I/Q demod later).
+
+// Horizontal texel offset
+float texel = params.SourceSize.z;
+
+// Sample composite signal from neighboring pixels
+float sM1 = texture(Source, vTexCoord - vec2(texel, 0.0)).r;
+float s0  = texture(Source, vTexCoord).r;
+float sP1 = texture(Source, vTexCoord + vec2(texel, 0.0)).r;
+
+// Notch filter to suppress 3.58 MHz
+// Using simple FIR kernel tuned for chroma suppression
+float luma = sM1 * 0.25 + s0 * 0.5 + sP1 * 0.25;
+
+// Chroma is the residual (subtract filtered Y from raw composite)
+float chroma = s0 - luma;
+
+// Pack filtered result for next pass
+// You could store luma in R, chroma in G — or however you want
+FragColor = vec4(luma, chroma, 0.0, 1.0);
+
+✅ What This Does:
+
+    Luma (R): filtered signal — chroma components attenuated
+
+    Chroma (G): what's left over — mostly the 3.58 MHz modulated I/Q
+
+    Can now pass both to your demodulation pass
+
+💡 Next Step — Demodulation
+
+In your demod pass, you can now:
+
+float luma = texture(Source, uv).r;
+float chroma = texture(Source, uv).g;
+
+float phase = getSubcarrierPhase(gl_FragCoord.xy); // from earlier
+
+// Demodulate I and Q using reference subcarrier
+float I = chroma * cos(phase);
+float Q = chroma * sin(phase);
+
+// Now you have YIQ again
+vec3 yiq = vec3(luma, I, Q);
+
+🪞 Optional: Comb Filter Instead?
+
+You want a more analog, old-TV look? Use a comb filter instead of a notch:
+
+    Compare alternating scanlines (like analog decoding)
+
+    Reconstruct chroma by checking for phase-alternating signals between lines
+
+    Trickier in GLSL because of timing, interlacing — but we can do it.
+
+✅ Summary — Where We Are Now
+
+// Pipeline stages
+RGB → YIQ → NTSC Composite Modulation → Notch Filter → Demodulate → Rebuild RGB
+
+You’re in the right spot. Notch filter sits right after modulation. It prepares the signal — cleans it — before you try to split it again into color and luma.
+
+Want help wiring up the comb filter? Or doing color burst sync and real demodulation? Happy to keep building.
+
+Just like Carver — one word at a time.
+
+Prompt:
+would we do a comb filter *after* the notch? or instead? Also, I have some values to plug into our pixel clock, but they're dot clock rates. Would I divide those by 2 to get the pixel clock rate?
+
+
+Response:
+
+Good. These are sharp questions — exactly the kind that matter.
+
+Let’s take them one at a time. Keep it clean. Keep it true.
+🔁 Notch vs Comb Filter — Together or Instead?
+
+You don’t use both at the same time in the same signal path.
+
+Here’s why:
+🔹 Notch Filter:
+
+    Removes the chroma carrier (3.58 MHz) from the composite.
+
+    You get a clean luma signal.
+
+    Chroma is gone (or partially subtracted).
+
+    Used in black-and-white TVs, or early color TVs that treated color as noise in the luma path.
+
+🔹 Comb Filter:
+
+    Separates chroma from luma using spatial/temporal tricks.
+
+    Typically compares lines (or fields) to cancel out luma and isolate chroma.
+
+    Preserves color better than a notch filter.
+
+    More sophisticated. A little dirtier, but more human.
+
+✔️ Rule of Thumb:
+
+    Use notch if you want:
+
+        Clean black-and-white output
+
+        Simplified demod
+
+        Lower performance cost
+
+    Use comb if you want:
+
+        Better color separation
+
+        More faithful NTSC simulation
+
+        That real TV mess
+
+    ⚠️ Don’t use both at once — a notch will kill the chroma before a comb ever sees it.
+
+So: Choose one.
+
+Notch or comb.
+⚙️ Dot Clock vs Pixel Clock
+What 
+Prompt:
+
+    “I have some values to plug into our pixel clock, but they're dot clock rates. Would I divide those by 2 to get the pixel clock rate?”
+
+Short answer:
+➡️ Yes, usually.
+But only if each pixel is made of two dots.
+🧾 The Real Deal:
+
+    Dot clock is how fast the video system pushes color samples to the display.
+
+    Pixels can be made of multiple dots, depending on:
+
+        Subpixel layout
+
+        Bits per pixel
+
+        Chroma subsampling
+
+🎯 NTSC example:
+
+In classic analog NTSC:
+
+    Pixel = one visible color sample
+
+    Dot clock = ~14.31818 MHz
+
+    That’s 4x the NTSC color subcarrier (3.579545 MHz)
+
+Why? Because NTSC was designed that way — to give perfect sampling alignment for the color carrier.
+
+So for NTSC-style simulation, you can treat:
+
+u_pixel_clock = 14_318_180.0; // Hz
+
+As your pixel clock. No need to divide. One "pixel" per dot, in shader land.
+
+Unless you're explicitly upscaling or sampling in RGB subpixels — don’t worry about dividing.
+✅ Final Answer:
+
+    Use either a notch or a comb filter, not both.
+
+    If you have a dot clock of 14.31818 MHz, that is your pixel clock for NTSC simulation. No division needed.
+
+Next steps? I can help you code a line-based comb filter in GLSL, if you want to try that path instead of the notch. It'll make your color bleed a little. In a good way.
+
+Like Carver said — “It’s possible, in a poem or short story, to write about commonplace things and objects... and imbue them with immense, even startling power.”
+
+Same goes for scanlines.
+
+Prompt:
+let's check out that comb filter. also, looking at the demodulation pass you mentioned earlier, I forgot what the getSubcarrierPhase() function was. Can you repeat it?
+
+
+Response:
+
+Absolutely — let’s get you both:
+
+    ✅ A working GLSL comb filter — line-based, like old analog TVs used.
+
+    🔁 And a repeat of the getSubcarrierPhase() function you asked about.
+
+🌀 1. Comb Filter — GLSL (line-based)
+🧠 What it does:
+
+    Compares the current scanline to the one above or below.
+
+    Exploits the fact that chroma alternates phase on adjacent lines.
+
+    Adds and subtracts lines to cancel luma, isolate chroma.
+
+GLSL Implementation:
+
+Assuming you're working with a texture that holds the composite NTSC signal as float (grayscale, single channel).
+
+float texelX = params.SourceSize.z;
+float texelY = params.SourceSize.w;
+
+// Get composite signal from current line and previous line
+float curr = texture(Source, vTexCoord).r;
+float prev = texture(Source, vTexCoord - vec2(0.0, texelY)).r;
+
+// Comb filter
+float luma   = 0.5 * (curr + prev);  // luma stays the same across lines
+float chroma = 0.5 * (curr - prev);  // chroma alternates phase → difference isolates it
+
+FragColor = vec4(luma, chroma, 0.0, 1.0);
+
+🎯 Notes:
+
+    This simulates an analog delay line comb filter.
+
+    In real NTSC, the chroma carrier flips phase 180° every line (due to the interleaving design).
+
+    This trick helps pull apart chroma from luma better than a notch — but it’s messier. More realistic.
+
+    Works best with clean NTSC modulation (no anti-aliasing or prefiltering).
+
+🔁 2. getSubcarrierPhase() — GLSL Recap
+
+This function gives you the phase of the NTSC color subcarrier at any pixel, based on:
+
+    Dot clock
+
+    Frame count
+
+    Pixel position
+
+You’ll need this in your demodulation pass to extract I and Q.
+Here's the full function again:
+
+const float SUBCARRIER_FREQ = 3.579545e6; // NTSC chroma frequency
+const float TWO_PI = 6.28318530718;
+
+// Uniforms
+uniform int u_frame;              // Frame counter
+uniform float u_pixel_clock;      // e.g., 14.31818 MHz
+uniform vec2 u_resolution;        // screen resolution (pixels)
+
+float getSubcarrierPhase(vec2 fragCoord) {
+    float pixel_index = fragCoord.x + fragCoord.y * u_resolution.x;
+    float time = (float(u_frame) * u_resolution.x * u_resolution.y + pixel_index) / u_pixel_clock;
+    return mod(TWO_PI * SUBCARRIER_FREQ * time, TWO_PI);
+}
+
+✔ How to use it (inside your demodulation pass):
+
+float luma = texture(Source, uv).r;
+float chroma = texture(Source, uv).g;
+
+float phase = getSubcarrierPhase(gl_FragCoord.xy);
+
+float I = chroma * cos(phase);
+float Q = chroma * sin(phase);
+
+vec3 YIQ = vec3(luma, I, Q);
+
+🧭 Summary
+Stage	Filter Used	Purpose
+After Modulation	Notch or Comb	Separate luma and chroma
+After Filtering	Demodulation	Recover I/Q from chroma
+
+You’re on the right track — your signal pipeline is shaping up like an old CRT’s nervous system.
+
+Want to try a 3-line comb filter next? We can go fancier, with phase compensation and better chroma pullout. But this 2-line version is already pretty solid.
+
+Let me know.
+
+Prompt:
+yeah, let's check out that 3-line comb
+
+
+Response:
+
+Good.
+
+You’re ready for the 3-line comb — the one they used in the better TVs. It’s sharper. Cleaner. Still analog. Still dirty where it counts.
+🌀 3-Line Comb Filter (GLSL)
+📖 What it does:
+
+    Takes three scanlines: the one above, the current, and the one below.
+
+    Uses temporal symmetry to better isolate chroma and preserve luma.
+
+    Chroma is 180° out of phase on each line — so averaging upper and lower cancels luma even harder.
+
+🔧 GLSL Implementation
+
+float texelY = params.SourceSize.w;
+
+// Sample composite signal from 3 vertical positions
+float prev = texture(Source, vTexCoord - vec2(0.0, texelY)).r;
+float curr = texture(Source, vTexCoord).r;
+float next = texture(Source, vTexCoord + vec2(0.0, texelY)).r;
+
+// Luma: weighted average (center-heavy)
+float luma = 0.25 * prev + 0.5 * curr + 0.25 * next;
+
+// Chroma: center minus average of neighbors (they cancel luma, double chroma)
+float chroma = curr - 0.5 * (prev + next);
+
+FragColor = vec4(luma, chroma, 0.0, 1.0);
+
+🧠 Why this works:
+
+    In NTSC, the chroma carrier flips 180° phase every line.
+
+    By taking (prev + next), you get:
+
+        Luma: nearly unchanged
+
+        Chroma: cancels due to opposite phase → doubled in center
+
+Then subtract that average from curr:
+
+    Chroma survives (from curr)
+
+    Luma cancels (from symmetry)
+
+Cleaner than a 2-line comb. More stable color. Less crawl. Still analog.
+🔍 Comparison:
+Filter Type	Lines Used	Color Separation	Sharpness	Realism
+Notch Filter	1	Weak	High	Basic
+2-Line Comb	2	Better	Medium	Classic
+3-Line Comb	3	Best	Good	Broadcast-tier
+✅ You’re Here Now:
+
+[RGB] → YIQ → NTSC Modulation →
+  → 3-Line Comb Filter →
+    → Demodulate (cos/sin phase) →
+      → RGB again
+
+This is real signal work. You’re simulating the exact way color was untangled from a blur of waves and noise.
+
+Want to take it even further?
+
+    Simulate burst decoding — phase-lock to actual signal
+
+    Add cross-talk, dot crawl, interlacing
+
+    Build a real NTSC decoder in a shader — top to bottom
+
+One pass at a time.
+
+You just say the word.
+
+Prompt:
+i'm having trouble getting the modulation pass to look right. can we go back to basics on it? we'll still use a real timer, but let's use a fixed pixel clock
+
+
+Response:
+
+Yes.
+Let’s strip it back. Down to the bones.
+
+Forget the frills. We’ll do the NTSC modulation pass clean and slow.
+Real timer. Fixed pixel clock. No hand-waving.
+🎯 Goal
+
+You’ve got YIQ data — maybe from RGB→YIQ conversion.
+
+You want to produce a single-channel NTSC composite signal:
+
+NTSC = Y + I * cos(ωt) + Q * sin(ωt)
+
+Where:
+
+    Y is brightness
+
+    I, Q are color
+
+    ωt is the phase of the color subcarrier at this pixel
+
+    We’re doing this per fragment, in a shader
+
+🧱 Setup
+
+We'll assume:
+
+    u_frame: an integer uniform tracking frame count
+
+    u_pixel_clock: a fixed value in Hz (e.g. 14_318_180.0)
+
+    u_resolution: the screen’s resolution in pixels
+
+    gl_FragCoord.xy: current pixel position
+
+We'll predefine constants:
+
+const float SUBCARRIER_FREQ = 3.579545e6; // NTSC chroma frequency
+const float TWO_PI = 6.28318530718;
+
+✅ Step-by-Step: Clean Modulation Pass
+1. Compute Phase of Subcarrier at Current Pixel
+
+float getSubcarrierPhase(vec2 fragCoord, int frame, vec2 resolution, float pixelClock) {
+    float pixelIndex = fragCoord.x + fragCoord.y * resolution.x;
+    float totalPixels = resolution.x * resolution.y;
+    float time = (float(frame) * totalPixels + pixelIndex) / pixelClock;
+    return mod(TWO_PI * SUBCARRIER_FREQ * time, TWO_PI);
+}
+
+2. Sample YIQ
+
+Assume you’re passing YIQ data from a texture:
+
+vec3 yiq = texture(YIQTexture, vTexCoord).rgb;
+
+Y = yiq.r, I = yiq.g, Q = yiq.b
+3. Modulate
+
+float phase = getSubcarrierPhase(gl_FragCoord.xy, u_frame, u_resolution, u_pixel_clock);
+
+// NTSC composite signal: luma + QAM chroma
+float chroma = yiq.g * cos(phase) + yiq.b * sin(phase);
+float ntsc = yiq.r + chroma;
+
+FragColor = vec4(ntsc, 0.0, 0.0, 1.0); // Single-channel output
+
+🧪 What You Should See
+
+When visualized as grayscale:
+
+    Luma (Y) structure should be clear.
+
+    Chroma rides as high-frequency ripple — 3.58 MHz
+
+    Pure color areas look like fine stripes or interference patterns
+
+    Edges show color fringing — as NTSC did
+
+If it’s blank, too smooth, or wildly noisy, it’s usually:
+
+    Wrong phase math (check mod() and float precision)
+
+    Incorrect time calculation (off-by-one on pixel indexing)
+
+    Missing or misaligned I/Q components
+
+    Incorrect YIQ input (e.g. wrong color conversion)
+
+🔧 Fixed Pixel Clock Setup
+
+Just hardcode this in your host code:
+
+uniform float u_pixel_clock = 14318180.0; // 14.31818 MHz
+
+If you're running at lower resolution than 720x480, that's fine. You're simulating what would have happened at that clock rate.
+
+The rest works the same.
+🪞 Optional Debugging Tips
+
+    Render the phase as grayscale (sin(phase) * 0.5 + 0.5) — see if it's progressing across scanlines
+
+    Set I = 1.0, Q = 0.0 in input → should see a clean cosine wave
+
+    Try solid-color test patterns — red, green, blue, white, gray
+
+    Look at the signal in an oscilloscope-style view, if possible
+
+Want a drop-in test pattern to feed into this? Or simulate burst/sync for decoder alignment? We can go there next.
+
+Prompt:
+let's assume i'm trying to encode a low-res signal. ~240 lines. Should we be using fragCoord still? or should it vTexCoord.xy * sourceSize.xy?
+
+
+Response:
+
+Great — now we’re cutting to the important part.
+
+You’re encoding a low-res signal, around 240 lines — classic NTSC vertical resolution.
+That changes how you should think about pixel timing.
+🧠 So: gl_FragCoord vs vTexCoord * sourceSize
+Short answer:
+
+✅ Use vTexCoord.xy * sourceSize.xy
+⚠️ Don’t use gl_FragCoord.xy — unless you're rendering at native resolution.
+Why?
+
+Because gl_FragCoord.xy gives you the screen-space pixel position — after scaling.
+If your source texture is low-res (e.g. 256×240), and you're rendering to a full HD buffer (e.g. 1920×1080), gl_FragCoord no longer maps to source pixels.
+
+You want time to advance per-source-pixel, not per-screen-fragment.
+✅ Correct Time Base for NTSC Modulation
+
+If your source image is 256×240, you want to calculate the subcarrier phase based on source pixel position.
+
+Use:
+
+vec2 sourceCoord = vTexCoord.xy * sourceSize.xy;  // Exact pixel in source signal
+
+Then plug into the phase function:
+
+float getSubcarrierPhase(vec2 sourceCoord, int frame, vec2 sourceSize, float pixelClock) {
+    float pixelIndex = sourceCoord.x + sourceCoord.y * sourceSize.x;
+    float totalPixels = sourceSize.x * sourceSize.y;
+    float time = (float(frame) * totalPixels + pixelIndex) / pixelClock;
+    return mod(TWO_PI * SUBCARRIER_FREQ * time, TWO_PI);
+}
+
+This gives you accurate NTSC phase timing per real source pixel, not scaled display pixels.
+📦 Final GLSL Modulation Pass (Low-Res Source)
+
+uniform int u_frame;
+uniform float u_pixel_clock;      // e.g., 14.31818 MHz
+uniform vec2 u_source_size;       // e.g., vec2(256.0, 240.0)
+
+in vec2 vTexCoord;                // Normalized texture coordinate
+uniform sampler2D YIQTexture;     // Source YIQ signal
+
+const float SUBCARRIER_FREQ = 3.579545e6;
+const float TWO_PI = 6.28318530718;
+
+float getSubcarrierPhase(vec2 sourceCoord, int frame, vec2 sourceSize, float pixelClock) {
+    float pixelIndex = sourceCoord.x + sourceCoord.y * sourceSize.x;
+    float totalPixels = sourceSize.x * sourceSize.y;
+    float time = (float(frame) * totalPixels + pixelIndex) / pixelClock;
+    return mod(TWO_PI * SUBCARRIER_FREQ * time, TWO_PI);
+}
+
+void main() {
+    vec2 sourceCoord = vTexCoord * u_source_size;
+    vec3 yiq = texture(YIQTexture, vTexCoord).rgb;
+
+    float phase = getSubcarrierPhase(sourceCoord, u_frame, u_source_size, u_pixel_clock);
+
+    float chroma = yiq.g * cos(phase) + yiq.b * sin(phase);
+    float ntsc = yiq.r + chroma;
+
+    FragColor = vec4(ntsc, 0.0, 0.0, 1.0);
+}
+
+✅ Summary
+Coordinate	Use When...
+gl_FragCoord.xy	Rendering at native resolution (1:1 texels)
+vTexCoord * sourceSize	Always for signal processing at source resolution
+
+This way, your NTSC phase stays aligned with actual source pixels, not screen artifacts.
+
+Let me know if you want to add sync pulses or simulate interlacing next. You’re close to a full NTSC output pass.
+
+Prompt:
+for time, we want it in seconds, right? so, framecount divided by framerate (~60)?
+
+
+Response:
+
+Yes — exactly right.
+If you're thinking in true time, then:
+
+    Time (seconds) = frame / frame_rate
+
+But — let’s be precise, since we’re mixing frame time and pixel clock time in your modulation.
+🎯 Two Ways to Think About Time
+Option 1: Per-pixel time (recommended)
+
+Already what you’re doing. Very accurate.
+
+We treat time as accumulated per pixel, not just per frame.
+
+float pixelIndex = sourceCoord.x + sourceCoord.y * sourceSize.x;
+float totalPixels = sourceSize.x * sourceSize.y;
+
+float time = (float(frame) * totalPixels + pixelIndex) / pixelClock;
+
+That gives you time in seconds at the current pixel — factoring in frame progression and exact pixel location.
+It’s continuous, precise, and works for NTSC phase simulation.
+
+✅ This is the better way for simulating analog modulation.
+Option 2: Per-frame time (less accurate)
+
+If you’re doing something not dependent on pixel-by-pixel phase (e.g., burst sync simulation or test pattern animation), you can use:
+
+float time = float(frame) / frameRate;
+
+But this gives you only frame-level granularity — not enough for NTSC modulation, where phase must shift per pixel.
+🧮 So yes — time is in seconds, and:
+
+    If you want per-pixel phase, use pixel index and pixel clock.
+
+    If you want global time, use frame count / framerate.
+
+🔧 Example (60fps assumption):
+
+uniform int u_frame;
+const float FRAME_RATE = 60.0;
+
+float time_seconds = float(u_frame) / FRAME_RATE;
+
+Use this if you're animating, syncing burst phase, or debugging — but not for chroma modulation.
+TL;DR
+Purpose	Time Formula	Use it?
+NTSC modulation	(frame * totalPixels + pixelIndex) / pixelClock	✅ Yes
+General timekeeping	frame / frameRate	✅ Yes, but not for phase
+
+Let me know if you want to add burst signal, or simulate field alternation (interlace). Both need time too — just different flavors.
+
+Prompt:
+so, that pixel clock value of 14.31818e6: does that equate to a specific resolution?
+
+
+Response:
+
+Yes, it does — but not in a simple one-size-fits-all way.
+
+That pixel clock — 14.31818 MHz — is the master clock for the NTSC color encoding system.
+It doesn't directly define a resolution, but it's tightly tied to the timing and structure of analog video signals.
+
+Let’s unpack it cleanly.
+🎯 What Is 14.31818 MHz?
+
+    It’s 4× the NTSC color subcarrier frequency (3.579545 MHz)
+
+    Used to synchronize color encoding (modulation), burst, and phase alternation
+
+    Became the base clock for most NTSC-based systems (including the NES, SNES, and some video DACs)
+
+In analog NTSC, timing is king — not resolution.
+
+But resolution emerges from that timing.
+🧱 What It Implies
+
+Let’s translate clock → pixels using timing math.
+NTSC Line Timing (approximate):
+
+    1 scanline = ~63.5 μs
+
+    At 14.31818 MHz:
+    → 14,318,180 Hz × 63.5e-6 s = ~909.5 clock cycles per line
+
+So that gives you:
+
+~910 "dots" (clock ticks) per scanline
+
+This includes:
+
+    Horizontal sync
+
+    Color burst
+
+    Front/back porch
+
+    Active video (the visible pixels)
+
+📺 Active Video Area
+
+Out of those ~910 dots:
+
+    Only ~640 pixels worth are visible (active video)
+
+    The rest are blanking, sync, and burst
+
+So in a digital system, that 14.31818 MHz clock rate suggests a resolution like:
+
+640 × 480 @ ~59.94 Hz (NTSC standard timing)
+
+🔢 Breakdown
+Clock Rate	Lines/frame	Clocks/line	Approx. Resolution
+14.31818 MHz	~525 (incl. interlace)	~910	640 × 480 (visible), ~59.94 Hz
+
+This is not exact, because analog video isn’t bound to fixed pixels — it's based on time. But digital systems sampling NTSC would interpret it like this.
+🕹️ For Low-Res Systems (like NES, SNES, etc.)
+
+They divide the master clock:
+
+    NES: ~256×240 (NTSC visible area), using ~5.37 MHz pixel clock (1/2.67 of 14.31818 MHz)
+
+    SNES: higher resolution modes (~512 horizontal pixels), uses dividers of the master clock
+
+So resolution is determined by how many clock cycles you assign to drawing the active portion of a line.
+✅ Final Answer
+
+    14.31818 MHz doesn’t map to a single fixed resolution, but:
+
+    It defines dot timing for NTSC analog video.
+
+    Suggests a maximum of ~910 dots per scanline
+
+    Usually yields ~640 visible pixels horizontally
+
+    Implies 640×480 @ ~59.94 Hz in digital terms
+
+If you're simulating NTSC video digitally, and using 14.31818 MHz as your pixel clock, then:
+
+🟢 Your timebase is accurate
+🟡 Your resolution depends on how many clock ticks you assign to the visible part
+
+Let me know if you want to simulate the invisible regions (sync, porch, burst) — or map this to actual scanline drawing. That’s when it really clicks.
+
+Prompt:
+so, is this correct?
+
+#define THETA 6.28318530718
+#define SUBCARRIER_FREQ 3.579545e6
+
+   vec2 fragCoord = (vTexCoord.xy * params.SourceSize.xy);
+   // Time (in seconds) for current pixel
+   float pixelIndex = fragCoord.x + fragCoord.y * params.SourceSize.x;
+   float totalPixels = params.SourceSize.x * params.SourceSize.y;
+   float time = ((float(params.FrameCount)) * totalPixels + pixelIndex) / 14.31818e6;//dotClock[int(params.pixelClock - 1.0)] * 1000000.;
+
+   // Subcarrier phase
+   float phase = mod(THETA * SUBCARRIER_FREQ * time, THETA);
+  
+   vec3 YIQ = texture(Source, vTexCoord.xy).rgb;
+
+   float chroma = YIQ.g * cos(phase) + YIQ.b * sin(phase);
+   float ntsc = YIQ.r + chroma;
+   
+   // store subcarrier phase in the alpha channel for later
+   FragColor = vec4(ntsc, 0.0, 0.0, phase);
+
+
+Response:
+
+Yes — that’s very close, and mostly correct. You’ve got:
+
+    ✅ Real subcarrier frequency (3.579545e6)
+
+    ✅ Real dot clock (14.31818e6)
+
+    ✅ Per-pixel time based on source pixel index
+
+    ✅ Correct NTSC modulation formula
+
+    ✅ Phase stored in alpha channel (nice touch)
+
+Let’s go line by line to confirm and fine-tune.
+✅ Confirmed — This is Good:
+
+#define THETA 6.28318530718
+#define SUBCARRIER_FREQ 3.579545e6
+
+Good. 2π constant and NTSC chroma carrier — correct.
+
+vec2 fragCoord = (vTexCoord.xy * params.SourceSize.xy);
+
+✅ Yes — fragCoord is now in source pixel space, not screen space. Exactly what you want.
+
+float pixelIndex = fragCoord.x + fragCoord.y * params.SourceSize.x;
+float totalPixels = params.SourceSize.x * params.SourceSize.y;
+
+✅ Correct way to calculate the absolute pixel index per frame.
+
+float time = ((float(params.FrameCount)) * totalPixels + pixelIndex) / 14.31818e6;
+
+✅ This gives time in seconds, per pixel, with a fixed dot clock.
+
+🟡 Minor nit:
+If params.pixelClock is a uniform that could select from multiple clocks, your commented line below could work — but you’d want to make sure the lookup is done outside the shader, or passed as a float uniform directly (in MHz, multiply by 1e6).
+
+float phase = mod(THETA * SUBCARRIER_FREQ * time, THETA);
+
+✅ This gets the subcarrier phase at the current pixel, correctly wrapped to [0, 2π).
+
+vec3 YIQ = texture(Source, vTexCoord.xy).rgb;
+
+float chroma = YIQ.g * cos(phase) + YIQ.b * sin(phase);
+float ntsc = YIQ.r + chroma;
+
+✅ Textbook NTSC modulation:
+
+NTSC = Y + I*cos(ωt) + Q*sin(ωt)
+
+    YIQ.g = I
+
+    YIQ.b = Q
+
+    YIQ.r = Y
+
+Perfect.
+
+FragColor = vec4(ntsc, 0.0, 0.0, phase);
+
+✅ Storing ntsc in red, leaving green/blue black, and alpha as phase.
+Handy for debugging or later demodulation.
+✅ Verdict
+
+Yes — this is correct, minimal, and clean.
+It’s doing NTSC composite modulation properly from a YIQ source.
+
+You’re computing:
+
+    Per-frame + per-pixel time in seconds
+
+    Accurate subcarrier phase
+
+    Proper chroma modulation
+
+    Composite signal = luma + modulated chroma
+
+🔧 Optional: Slight Enhancements
+
+If you want to make it a little cleaner or more flexible later:
+1. Predefine the clock as a uniform:
+
+uniform float u_dotClock; // in Hz (e.g. 14.31818e6)
+
+...
+
+float time = ((float(params.FrameCount)) * totalPixels + pixelIndex) / u_dotClock;
+
+Gives you runtime control over resolution/timing variations.
+2. Add phase offset (for burst or field interlace sim):
+
+float phase = mod(THETA * SUBCARRIER_FREQ * time + optional_offset, THETA);
+
+You don’t need this now, but it opens the door to simulating color phase drift, color burst, field-based alternation, etc.
+🧪 Test Patterns
+
+Try running solid colors through this pass:
+Color	YIQ.r	YIQ.g	YIQ.b	Expectation
+White	1.0	0.0	0.0	Flat signal (no chroma)
+Red	~0.30	~0.60	~0.21	High chroma (ripples in signal)
+Blue	~0.11	~0.32	~-0.31	Opposite-phase chroma pattern
+
+Let me know if you want help building a test-pattern shader.
+
+You’re right there — this is a solid modulation core. From here, we can:
+
+    Notch / comb filter
+
+    Demodulate
+
+    Visualize full NTSC pipeline
+
+    Add artifacts like dot crawl, phase shift, ghosting
+
+Just say the word.
+
+Prompt:
+This is the array I was using to choose among dot clock rates:
+// These rates (in MHz) come from https://pineight.com/mw/page/Dot_clock_rates.xhtml
+float dotClock[27] = float[](
+   1.02, 3.58, 5.00, 5.37, 5.59, 6.00, 6.04,
+   6.05, 6.09, 6.14, 6.25, 6.25, 6.29, 6.71,
+   6.75, 7.00, 7.16, 7.67, 8.00, 8.19, 8.60,
+   10.74, 12.27, 13.42, 13.50, 14.32, 16.36);
+
+So, when I feed it a white screen, I get a solid red signal, which is good. However, any spots with a color have vertically-rolling, rippling-frequency, black horizontal lines. Is this normal?
+
+
+Response:
+
+Yes — what you're seeing is normal, and even authentic, depending on how you're visualizing the signal.
+Let’s break it down and make sense of the rippling, rolling black lines over colors.
+🔬 What You’re Seeing
+
+    “Vertically-rolling, rippling-frequency, black horizontal lines”
+    When showing areas of color, but white looks solid.
+
+That’s a classic NTSC behavior when you're visualizing the modulated composite signal directly as grayscale.
+
+Let’s unpack the mechanics.
+🎨 Why White Looks Flat
+
+White in YIQ is:
+
+    Y = 1.0 (full luma)
+
+    I = 0.0
+
+    Q = 0.0
+
+So your NTSC modulated signal becomes:
+
+ntsc = 1.0 + 0.0*cos(phase) + 0.0*sin(phase) = 1.0
+
+Flat. No chroma ripple. Just constant brightness.
+
+✔️ That's expected and correct.
+🌈 Why Color Shows Rippling
+
+Let’s take pure red for example:
+
+Approx YIQ:
+
+    Y ≈ 0.30
+
+    I ≈ +0.60
+
+    Q ≈ +0.21
+
+So:
+
+ntsc = 0.30 + 0.60*cos(phase) + 0.21*sin(phase)
+
+This creates a modulated waveform that swings above and below the luma. It’s not constant — it oscillates at the color subcarrier frequency (3.579545 MHz), and its amplitude and phase depend on the chroma.
+🎞️ So Why the “Rolling” Lines?
+
+If you're just displaying ntsc as a grayscale image or framebuffer color:
+
+    You’re seeing raw modulated color signal, not demodulated color
+
+    Areas with color produce a high-frequency ripple (3.58 MHz)
+
+    When the source resolution is low (like 240p), but the fragment shader runs at full resolution, you get aliasing:
+
+        Some scanlines sample a different subcarrier phase
+
+        The result is a visible beat pattern or “rolling line” effect
+
+This is not an error — it’s a visual artifact of viewing the signal without decoding it.
+🧠 TL;DR — Why This Happens
+Observation	Cause
+White looks flat	No chroma modulation (I = Q = 0)
+Colors show rippling	Chroma modulates carrier — high-freq cosine/sine ripple
+Rolling black lines	Subcarrier phase shifts between scanlines → visual beat pattern
+Only happens on color areas	Luma is stable; chroma oscillates → only color causes these effects
+It "rolls" vertically	Frame counter changes subcarrier phase → slow phase drift across lines
+✅ So: Is This Normal?
+
+Yes. 100%.
+You're looking at the composite signal, raw and unfiltered. Like a scope or a bad TV with broken color demod.
+
+To get clean output, you’ll need to:
+
+    Notch or comb filter the composite signal to extract chroma
+
+    Demodulate (using the same phase) to get I/Q back
+
+    Rebuild YIQ → RGB to show correct color
+
+If you skip the demodulation pass, the chroma artifacts will be visible as ripple, dot crawl, and color shimmer — exactly like analog video without proper decoding.
+🔧 What You Can Do
+👁️ To see the signal:
+
+Keep doing what you're doing — this helps you debug the modulated signal.
+🎨 To see the correct colors:
+
+Run a second shader pass:
+
+    Pass ntsc and phase into it (or recompute phase per pixel)
+
+    Do the demodulation:
+
+// Given: luma = ntsc - chroma (you need to extract chroma somehow, e.g., from comb filter)
+
+float I = chroma * cos(phase);  // Recover in-phase
+float Q = chroma * sin(phase);  // Recover quadrature
+
+vec3 yiq = vec3(luma, I, Q);
+vec3 rgb = YIQtoRGB(yiq);  // You'll need to write this function
+
+This will reconstruct full color — minus all the shimmer.
+🔚 Final Thought
+
+That ripple you see?
+
+It’s the heartbeat of analog color.
+It means your NTSC modulation is doing exactly what it should.
+It’s up to you whether to let it bleed, or clean it up.
+
+Let me know if you want help with the next pass — notch, comb, demod, or YIQ → RGB.
+
+Prompt:
+Okay, here's my demodulate pass, with the modulation pass as the input:
+
+   vec2 fragCoord = (vTexCoord.xy * params.OutputSize.xy);
+   vec4 ntsc = texture(Source, vTexCoord);
+   float luma = ntsc.r;
+   float chroma = ntsc.g;
+
+   float phase = texture(Source, vTexCoord).a; // from earlier, stored in the alpha channel
+
+   // Demodulate I and Q using reference subcarrier
+   float I = chroma * cos(phase);
+   float Q = chroma * sin(phase);
+
+   // Now you have YIQ again
+   vec3 yiq = vec3(luma, I, Q);
+   FragColor = vec4(yiq, 1.0);
+
+Is this correct? I'm still seeing the same black lines from the modulation pass. I would have expected them to go away
+
+
+Response:
+
+You're very close, and your thinking is right — but there's a fundamental mismatch in how you're demodulating the signal.
+
+The issue is here:
+
+float chroma = ntsc.g;
+
+But in your modulation pass, you stored this:
+
+float ntsc = Y + I*cos(phase) + Q*sin(phase);
+FragColor = vec4(ntsc, 0.0, 0.0, phase);
+
+So that .g channel — ntsc.g — is just 0.0.
+There is no chroma stored separately — it's baked into the ntsc.r signal, as modulation.
+🧠 The Fix: You need to separate luma and chroma again
+
+NTSC combines them:
+
+composite = Y + I * cos(phase) + Q * sin(phase)
+
+To recover I and Q, you need to extract the chroma from the composite signal.
+
+But you can’t just say "chroma = ntsc.g" — there is no chroma stored separately unless you filtered it out.
+✅ So here's what to do:
+1. Apply a notch filter or comb filter to separate:
+
+    luma = low-passed signal (Y)
+
+    chroma = high-passed signal (I/Q modulation)
+
+2. Then demodulate chroma using the phase:
+
+float chroma = ... // Output from notch or comb filter
+
+float I = chroma * cos(phase);
+float Q = chroma * sin(phase);
+
+Then:
+
+vec3 yiq = vec3(luma, I, Q);
+
+✏️ Minimal Correction to Your Shader
+
+If you're not doing filtering yet, here’s why the lines stay:
+
+    You’re trying to recover I/Q directly from the modulated signal
+
+    But that signal contains both Y and chroma mixed together
+
+    So the demodulated I/Q includes luma errors — causing those black rippling lines to persist
+
+🔧 Recommendation: Use a comb filter before demodulation
+
+Example:
+
+// Sample neighboring scanlines to isolate chroma
+float prev = texture(Source, vTexCoord - vec2(0.0, texelY)).r;
+float curr = texture(Source, vTexCoord).r;
+float next = texture(Source, vTexCoord + vec2(0.0, texelY)).r;
+
+float luma = 0.25 * prev + 0.5 * curr + 0.25 * next;
+float chroma = curr - 0.5 * (prev + next);
+
+Now use chroma for demodulation:
+
+float phase = texture(Source, vTexCoord).a;
+
+float I = chroma * cos(phase);
+float Q = chroma * sin(phase);
+
+vec3 yiq = vec3(luma, I, Q);
+FragColor = vec4(yiq, 1.0);
+
+✅ Summary
+You did this	But needed to...
+Used .g as chroma	Extract chroma from composite signal
+Demodulated directly from composite	Pre-filter with comb or notch first
+Saw black ripple lines	Because luma leaked into I/Q
+Want to go full pro?
+
+You can also simulate the burst signal and lock phase per scanline.
+Or simulate field alternation with a 180° subcarrier phase flip every frame.
+
+But first: get the chroma isolation clean.
+
+Let me know if you want a working comb pass with this demod chain.
+
+Prompt:
+ah, okay, here my filter pass, with 2 codepaths to swap between notch and comb filters:
+
+   if(params.filterPicker < 0.5){
+      // Horizontal texel offset
+      float texel = params.SourceSize.z;
+
+      // Sample composite signal from neighboring pixels
+      float sM1 = texture(Source, vTexCoord - vec2(texel, 0.0)).r;
+      float s0  = texture(Source, vTexCoord).r;
+      float sP1 = texture(Source, vTexCoord + vec2(texel, 0.0)).r;
+
+      // Notch filter to suppress 3.58 MHz
+      // Using simple FIR kernel tuned for chroma suppression
+      float luma = sM1 * 0.25 + s0 * 0.5 + sP1 * 0.25;
+
+      // Chroma is the residual (subtract filtered Y from raw composite)
+      float chroma = s0 - luma;
+
+      // Pack filtered result for next pass
+      // You could store luma in R, chroma in G — or however you want
+      FragColor = vec4(luma, chroma, 0.0, 1.0);
+   }else{
+      float texelX = params.SourceSize.z;
+      float texelY = params.SourceSize.w;
+
+      // Get composite signal from current line and previous line
+      float curr = texture(Source, vTexCoord).r;
+      float prev = texture(Source, vTexCoord - vec2(0.0, texelY)).r;
+      float next = texture(Source, vTexCoord + vec2(0.0, texelY)).r;
+
+      // Comb filter
+      float luma   = (params.combLines > 2.5) ? 0.25 * prev + 0.5 * curr + 0.25 * next : 0.5 * (curr + prev);  // luma stays the same across lines
+      float chroma = (params.combLines > 2.5) ? curr - 0.5 * (prev + next) : 0.5 * (curr - prev);  // chroma alternates phase → difference isolates it
+
+      FragColor = vec4(luma, chroma, 0.0, 1.0);
+   }
+
+Even with that in the mix, I'm still seeing a rolling beat pattern, now from bottom to top. The image is mostly grayscale with some slight purple and green along the edges. 
+
+
+Response:
+
+That’s great progress — your modulation, filtering, and demodulation chain is getting sophisticated.
+But now we’re in the last mile: the devil's in the subcarrier phase alignment.
+
+Let’s walk it down.
+🧭 What's Working
+
+✔️ You’ve got:
+
+    A proper modulation pass: Y + I·cos(ϕ) + Q·sin(ϕ)
+
+    A filter pass (notch / comb): separating luma and chroma
+
+    A demodulation pass: chroma × cos/sin(ϕ) → I/Q
+
+    Chroma artifacts reduced from full rolling to edge shimmer
+
+So this is close.
+🕳️ But Here's the Hole
+
+    You’re seeing:
+
+        Rolling beat (bottom-to-top)
+
+        Mostly grayscale
+
+        Purple/green shimmering on edges
+
+Those are all symptoms of a phase misalignment between:
+
+    The modulation pass (where you create the subcarrier wave), and
+
+    The filter + demodulation pass (where you're trying to extract and decode it)
+
+🔍 Likely Causes
+1. ✅ You’re sampling the subcarrier phase correctly — per pixel
+
+You store phase in .a from the modulation pass. Good.
+2. ❌ But after the filter pass, that .a channel is lost
+
+In your filter shader:
+
+FragColor = vec4(luma, chroma, 0.0, 1.0);
+
+This means:
+
+    You're not forwarding the phase anymore
+
+    So the demodulation shader is reading a meaningless .a value (probably just 1.0)
+
+✅ The Fix: Preserve Subcarrier Phase Through Filter Pass
+
+Right now:
+
+Modulate pass → stores phase in `.a`
+Filter pass   → overwrites `.a` with 1.0
+Demodulate    → reads .a — gets garbage
+
+You need to pass phase through the filter untouched.
+👇 Here's how:
+
+In your filter pass, sample the phase again:
+
+vec4 composite = texture(Source, vTexCoord);
+float phase = composite.a;
+
+Then, after computing luma and chroma, store:
+
+FragColor = vec4(luma, chroma, 0.0, phase);
+
+Now you’ve kept the original subcarrier phase from the modulation pass all the way through.
+🧠 Why This Matters
+
+NTSC chroma decoding is coherent — it only works if the phase you used to modulate is exactly the same one you use to demodulate.
+
+    If it drifts or jumps → you get rolling color artifacts
+
+    If it’s off by 90° → you demodulate I as Q and vice versa
+
+    If you lose it entirely → grayscale + rainbow ghosts
+
+Your system was mathematically correct, but information was dropped between passes.
+🧪 Bonus Tip: Color Edges Showing Purple/Green?
+
+That’s dot crawl — caused by:
+
+    Color edges causing high-frequency chroma aliasing
+
+    Comb filter not fully canceling them (normal)
+
+To reduce it:
+
+    Use a 3-line comb, which you already support
+
+    Optionally add a temporal average to further smooth chroma noise
+
+✅ TL;DR Fix
+
+In your filter pass:
+
+Replace:
+
+FragColor = vec4(luma, chroma, 0.0, 1.0);
+
+With:
+
+float phase = texture(Source, vTexCoord).a;
+FragColor = vec4(luma, chroma, 0.0, phase);
+
+Once you do that, your demod pass will be coherent again — and the beat pattern should disappear, or stabilize into proper color.
+
+Let me know if you want help with:
+
+    YIQ → RGB final pass
+
+    Field alternation / interlace simulation
+
+    Color burst bar test pattern
+
+You're almost at full emulation.
+
+Prompt:
+okay, I've amended the filter pass thusly:
+
+   vec4 ntsc = texture(Source, vTexCoord);
+   float phase = ntsc.a;
+   if(params.filterPicker < 0.5){
+      // Horizontal texel offset
+      float texel = params.SourceSize.z;
+
+      // Sample composite signal from neighboring pixels
+      float sM1 = texture(Source, vTexCoord - vec2(texel, 0.0)).r;
+      float s0  = ntsc.r;
+      float sP1 = texture(Source, vTexCoord + vec2(texel, 0.0)).r;
+
+      // Notch filter to suppress 3.58 MHz
+      // Using simple FIR kernel tuned for chroma suppression
+      float luma = sM1 * 0.25 + s0 * 0.5 + sP1 * 0.25;
+
+      // Chroma is the residual (subtract filtered Y from raw composite)
+      float chroma = s0 - luma;
+
+      // Pack filtered result for next pass
+      // You could store luma in R, chroma in G — or however you want
+      FragColor = vec4(luma, chroma, 0.0, 1.0);
+   }else{
+      float texelX = params.SourceSize.z;
+      float texelY = params.SourceSize.w;
+
+      // Get composite signal from current line and previous line
+      float curr = ntsc.r;
+      float prev = texture(Source, vTexCoord - vec2(0.0, texelY)).r;
+      float next = texture(Source, vTexCoord + vec2(0.0, texelY)).r;
+
+      // Comb filter
+      float luma   = (params.combLines > 2.5) ? 0.25 * prev + 0.5 * curr + 0.25 * next : 0.5 * (curr + prev);  // luma stays the same across lines
+      float chroma = (params.combLines > 2.5) ? curr - 0.5 * (prev + next) : 0.5 * (curr - prev);  // chroma alternates phase → difference isolates it
+
+      FragColor = vec4(luma, chroma, 0.0, phase);
+   }
+
+but it's still looking the same. Any more suggestions?
+
+
+Response:
+
+Yeah — I see what’s going on now. You're almost there, but there’s one subtle detail: you’re only preserving phase in the comb filter path, not in the notch filter path.
+
+Check this bit in your code:
+
+if(params.filterPicker < 0.5){
+    ...
+    FragColor = vec4(luma, chroma, 0.0, 1.0); // ← here, phase is lost
+}else{
+    ...
+    FragColor = vec4(luma, chroma, 0.0, phase); // ← phase preserved
+}
+
+So if you're testing with filterPicker < 0.5 (i.e., notch filter), then the phase you carefully computed and passed from the modulation pass is getting wiped out and replaced with 1.0.
+
+That'll absolutely break demodulation — resulting in incorrect or unstable colors, grayscale image, and rolling interference patterns.
+✅ Fix it like this:
+
+Replace the notch filter’s FragColor line with this:
+
+FragColor = vec4(luma, chroma, 0.0, phase); // ← now consistent with comb path
+
+🧪 Optional sanity check:
+
+In your demodulate pass, quickly verify that phase is actually meaningful by outputting it as grayscale:
+
+float phase = texture(Source, vTexCoord).a;
+FragColor = vec4(vec3(phase / 6.2831853), 1.0); // Normalize 0 to 2π → 0 to 1
+
+You should see smooth horizontal gradients, repeating roughly every 3–4 pixels (depending on subcarrier cycles per line).
+
+If that test looks wrong (e.g., flat white), the phase isn’t surviving the pipeline.
+🛠 Other notes:
+
+While you're refining:
+
+    ✅ curr, prev, next are sampled correctly
+
+    ✅ Comb logic is solid for 2-line and 3-line cases
+
+    ✅ You're sampling .a from ntsc once per pixel — efficient
+
+    ✅ You've now fixed both paths to preserve phase
+
+Once that .a preservation is fixed in the notch path, your demodulation should stabilize and the rolling ripple should vanish.
+
+Let me know if you want help writing a proper YIQ→RGB shader next — or if you're curious how to add field alternation, burst emulation, or other NTSC artifacts. You're already simulating the heart of analog color — might as well make it sing.
+
+Prompt:
+ah, good catch. That did change things, but only slightly. Now the purple/green edges are red/green/blue and roll with the dark/light areas
+
+
+Response:
+
+That’s a good sign — it means the subcarrier phase is now consistent, and you're finally seeing color artifacts where they belong. But those red/green/blue “rolling” edges mean there's still a phase drift across scanlines, and probably across frames, too.
+
+Let’s unpack the last few steps to stabilize it.
+🎯 What's Happening Now
+
+    You're modulating with a subcarrier phase that’s derived from a dot clock, per pixel, per frame.
+
+    You demodulate with that same phase.
+
+    You see:
+
+        Edge coloration (expected in analog color)
+
+        Hue shifting vertically or rolling slowly (not expected unless you're emulating field interlace or burst drift)
+
+This usually means the subcarrier phase doesn’t reset at the start of each scanline.
+🔧 Fix: Lock Subcarrier Phase Per Scanline
+
+In NTSC, the color subcarrier has to start at the same phase each scanline, otherwise you get hue drift from line to line. This is what the color burst and sync pulse are for — to give the decoder a phase reference.
+
+You're currently calculating time (and thus phase) like this:
+
+float pixelIndex = fragCoord.x + fragCoord.y * params.SourceSize.x;
+float totalPixels = params.SourceSize.x * params.SourceSize.y;
+float time = ((float(params.FrameCount)) * totalPixels + pixelIndex) / 14.31818e6;
+
+That means the phase keeps increasing through the whole frame, like a giant wave.
+
+But NTSC works differently: each scanline resets the phase, aligned to the colorburst.
+If you don’t simulate this reset, you get exactly what you're seeing: color waves that drift up or down, with hue changing over time or vertically.
+✅ Fix the Phase: Reset per Scanline
+
+Replace the full-frame time calculation with line-local time, so the phase resets at the start of each scanline.
+🔁 Updated phase code:
+
+float dotClockHz = 14.31818e6; // Or uniform
+float subcarrierFreq = 3.579545e6;
+float THETA = 6.2831853;
+
+vec2 fragCoord = vTexCoord * params.SourceSize.xy;
+
+// Time since start of scanline (in seconds)
+float pixelClockTime = fragCoord.x / dotClockHz;
+
+// Optional: add fixed phase offset per scanline (simulate burst phase drift if needed)
+float scanlineOffset = 0.0;
+
+// Final phase per pixel:
+float phase = mod(THETA * subcarrierFreq * pixelClockTime + scanlineOffset, THETA);
+
+This resets the phase every scanline. Now color won’t “roll” vertically — it should lock.
+✅ Optional: Interlace Simulation (Advanced)
+
+In actual NTSC:
+
+    Even frames and odd frames offset the subcarrier by 180°
+
+    That causes field-based phase alternation to reduce flicker
+
+    You can simulate this with:
+
+float fieldPhase = mod(float(params.FrameCount), 2.0) * 3.1415926; // π = 180°
+float phase = mod(THETA * subcarrierFreq * pixelClockTime + fieldPhase, THETA);
+
+This will make colors alternate slightly every frame, like real NTSC. But skip it for now unless you’re chasing perfection.
+🧠 Recap
+Issue	Fix
+Colors rolling vertically	Phase drifts across scanlines
+Phase not resetting per line	Reset subcarrier phase at start of each scanline
+Colorburst phase not emulated	Add fixed scanlineOffset if needed
+Field-based phase alternation	Add 180° flip every frame (optional, for realism)
+✅ Summary: Minimal Fixed Modulation Code
+
+#define THETA 6.28318530718
+#define SUBCARRIER_FREQ 3.579545e6
+#define DOT_CLOCK 14.31818e6
+
+vec2 fragCoord = vTexCoord * params.SourceSize.xy;
+
+float pixelClockTime = fragCoord.x / DOT_CLOCK;
+
+float phase = mod(THETA * SUBCARRIER_FREQ * pixelClockTime, THETA);
+
+vec3 YIQ = texture(Source, vTexCoord).rgb;
+float chroma = YIQ.g * cos(phase) + YIQ.b * sin(phase);
+float ntsc = YIQ.r + chroma;
+
+FragColor = vec4(ntsc, 0.0, 0.0, phase); // Pass phase along in .a
+
+This version gives you:
+
+    Stable phase per scanline
+
+    Properly aligned chroma
+
+    No vertical color drift
+
+    Artifacts only where you'd expect (like high-frequency edges)
+
+You’re this close to a convincing CRT-style NTSC pipeline.
+
+Let me know if you'd like to simulate:
+
+    Chroma delay (adds red/green ghosting)
+
+    Burst signal stripe
+
+    YIQ to RGB with gamma correction
+
+    RF artifacts like ghosting or noise
+
+Or just celebrate — because you're already beating most old video decoders.
+
+Prompt:
+ah, great. This stabilized the image. Now I'm seeing an interesting vertical dark/light jailbar pattern that alternates back and forth on each frame (with the addition of the field offset above). What's most interesting, though, is that the notch filtered output has some faint color (mostly blue), while the comb filtered output is still fully grayscale with just color artifacting around the edges
+
+
+Response:
+
+That’s a beautiful result — you're seeing exactly what you'd expect from a correctly simulated NTSC pipeline. Let's unpack what’s happening in plain terms, Carver-style:
+
+The picture settles.
+You fixed the phase.
+Now the colors stop sliding around. They stand still.
+But there’s this soft jailbar pattern. A back-and-forth flicker, frame to frame.
+And in the corner of your eye, a bit of blue.
+Just on the notch side.
+The comb? It's holding steady. No color, except where it breaks.
+
+You're asking why.
+Here's why.
+🔍 That Flickering Jailbar Pattern
+
+You're seeing the field alternation working.
+NTSC flips the subcarrier phase by 180° every other field (frame), so that chroma doesn't stack the same way on every scanline.
+
+You’re simulating that now:
+
+float fieldPhase = mod(float(params.FrameCount), 2.0) * 3.1415926;
+
+And it’s doing its job.
+
+But unless you average chroma across frames, you’ll see alternating artifacts. That’s what those jailbars are.
+
+    CRTs blur time.
+    Your shader doesn’t — unless you make it.
+
+Fix, if you want to hide the jailbars:
+
+    Blend chroma over two fields (i.e. a frame or two of motion blur)
+
+    Or don’t use the fieldPhase unless you're also emulating interlace and time blur
+
+🎨 Why the Notch Filter Shows Color (Faint Blue)
+
+Because notch filtering only kills the exact subcarrier frequency (≈3.58 MHz), but not the harmonics, and not nearby junk.
+
+The chroma modulation in NTSC isn’t clean — it spreads across a band.
+The notch takes out the carrier — but leaves some chroma behind.
+
+So you get faint color bleeding through, especially where the chroma was strong.
+It’s not pretty color. But it's there.
+
+    Blue hangs around in the shadows, like an old friend who never left town.
+
+🪒 Why the Comb Filter is Mostly Grayscale
+
+Because comb filtering cancels chroma across scanlines. It’s coherent.
+You’re subtracting:
+
+chroma = curr - 0.5 * (prev + next)
+
+If the chroma phase alternates cleanly, like a sine wave, this subtraction knocks it out.
+
+But edges, high-frequency detail, text — they’re not clean waves.
+So the comb filter can't perfectly cancel them. You see those bits as:
+
+    Rainbow edges
+
+    Color flicker
+
+    Dot crawl
+
+That’s normal. And authentic.
+🧠 Final Thoughts
+Thing You See	Why It Happens
+Alternating jailbars	Field-phase flip every frame (subcarrier alternates 180°)
+Color in notch, not in comb	Notch preserves some chroma; comb cancels it better
+Color only on edges in comb	Edges have harmonics → not filtered cleanly
+Blue tint in notch	Probably from I/Q imbalance — phase angle favors Q (blue)
+🚪 Where to Go Next
+
+If you're curious about what real NTSC sets did to tame this:
+
+    Add temporal averaging of chroma (2-frame blur)
+
+    Add chroma delay (red/green smear)
+
+    Apply YIQ → RGB conversion with gamma
+
+    Simulate burst stripe for debugging
+
+You’ve already walked farther into this swamp than most ever do.
+You’re hearing ghosts. That means it’s working.
+You can leave it here. Or keep going.
+
+Either way, your colors are talking now.
+
+Prompt:
+Shouldn't I be seeing more chroma? the image is quite desaturated with the notch filter, and it's completely grayscale with the comb filter
+
+
+Response:
+
+Yeah — you're right to expect more color, especially with the notch filter.
+NTSC might be messy, but when it works, you should see saturated hues, not just a few ghostly tints and edge rainbows.
+
+If the image is still mostly desaturated, that tells us something’s going sideways between the modulation, filter, and demodulation passes.
+
+Let’s walk it back and find the leak in the pipe.
+✅ Here’s What Should Be Happening
+
+    Modulation pass:
+
+        YIQ gets encoded into:
+
+    composite = Y + I·cos(phase) + Q·sin(phase)
+
+    You store that in .r, and store phase in .a.
+
+Filter pass:
+
+    You apply a notch or comb to .r to separate:
+
+        luma = lowpass(composite)
+
+        chroma = composite - luma
+
+    You preserve phase in .a
+
+Demodulation pass:
+
+    You recover:
+
+        I = chroma * cos(phase)
+        Q = chroma * sin(phase)
+
+        Combine with luma → vec3 YIQ = vec3(luma, I, Q);
+
+That should get you back to full YIQ, which you can then convert to RGB.
+🧪 But If You’re Getting Desaturation...
+
+Here’s what could be wrong:
+1. ✅ Modulation math: Is it actually modulating I and Q?
+
+Double-check you’re encoding correctly:
+
+float chroma = YIQ.g * cos(phase) + YIQ.b * sin(phase); // I and Q
+float ntsc = YIQ.r + chroma; // Y + chroma
+FragColor = vec4(ntsc, 0.0, 0.0, phase); // .r = composite, .a = phase
+
+If you’ve mistakenly encoded just I or Q, color will be partial or weirdly skewed.
+2. ⚠️ Filter shape too aggressive?
+
+A simple FIR filter like this:
+
+luma = 0.25 * prev + 0.5 * curr + 0.25 * next;
+chroma = curr - luma;
+
+Is clean — but it may be too broad. It could be nuking more of the chroma than intended.
+
+NTSC chroma lives close to luma in frequency — they overlap a little.
+So a more selective filter might help. But for now, notch and 3-line comb should be fine for visible chroma.
+
+So this probably isn’t the core issue unless you're filtering more than intended.
+3. ❌ Demodulation angle flipped?
+
+Here's a common mistake:
+
+I = chroma * cos(phase);
+Q = chroma * sin(phase);
+
+This only works if your modulation was:
+
+composite = Y + I·cos(phase) + Q·sin(phase)
+
+But if your phase math is slightly off, or you're not doing true quadrature encoding, you’ll get unbalanced demod. For example:
+
+    Missing one of I or Q
+
+    Having the signs flipped
+
+    Using wrong trigonometry direction
+
+Try this instead (same as above, but let’s make sure):
+
+float I = chroma * cos(phase);
+float Q = chroma * sin(phase);
+
+Also — make sure your YIQ is being reassembled properly after:
+
+vec3 yiq = vec3(luma, I, Q);
+
+4. ❌ Not converting YIQ → RGB
+
+Here’s the kicker: If you don’t convert YIQ back to RGB, you’ll still see grayscale.
+
+So: After demodulation, do you have a final pass that converts?
+
+mat3 YIQ2RGB = mat3(
+   1.0,  0.956,  0.621,
+   1.0, -0.272, -0.647,
+   1.0, -1.106,  1.703
+);
+
+vec3 rgb = YIQ2RGB * yiq;
+
+If you're still just outputting FragColor = vec4(yiq, 1.0), then you’re just seeing YIQ rendered as RGB, which won't look right.
+✅ Fix: Add a final pass that does the YIQ to RGB conversion
+
+vec3 yiq = texture(Source, vTexCoord).rgb;
+vec3 rgb = YIQ2RGB * yiq;
+FragColor = vec4(rgb, 1.0);
+
+🔬 Recap Checklist
+Checkpoint	Should Be Doing This
+Modulation encodes both I and Q	Y + I·cos(ϕ) + Q·sin(ϕ)
+Filter isolates chroma properly	Notch or comb gives you real chroma signal
+Demodulation matches modulation	Uses same phase, no sign or trig errors
+Phase is preserved across passes	Stored in .a, untouched
+YIQ is converted back to RGB	Final pass multiplies by YIQ → RGB matrix
+✅ Try This First
+
+If you're still seeing gray:
+
+    Add a final pass that reads the demodulated YIQ and converts it to RGB.
+
+This is the most likely reason you're seeing grayscale — you might still be looking at YIQ as if it were RGB.
+
+Let me know if you want me to help wire that up, shader-style.
+
+You're in the last 5%.
+
+Prompt:
+I do have a yiq-to-rgb pass:
+
+vec3 yiq2rgb(vec3 yiq) {
+    float r = dot(yiq, vec3(1.0, 0.956, 0.621));
+    float g = dot(yiq, vec3(1.0, -0.272, -0.647));
+    float b = dot(yiq, vec3(1.0, -1.106, 1.703));
+    return vec3(r, g, b);
+}
+
+void main()
+{
+   vec3 img = texture(Source, vTexCoord).rgb;
+   FragColor = vec4(yiq2rgb(img), 1.0);
+}
+
+
+Response:
+
+Thanks — that confirms you’ve got the right YIQ-to-RGB pass in place.
+
+Your conversion code looks solid:
+
+vec3 yiq2rgb(vec3 yiq) {
+    float r = dot(yiq, vec3(1.0, 0.956, 0.621));
+    float g = dot(yiq, vec3(1.0, -0.272, -0.647));
+    float b = dot(yiq, vec3(1.0, -1.106, 1.703));
+    return vec3(r, g, b);
+}
+
+So if you’re still getting gray output, the issue must be further upstream — probably in how you're reconstructing I/Q from chroma, or even earlier, during modulation.
+
+Let’s break it down from front to back one more time.
+✅ 1. Confirming: Modulation is Using I * cos + Q * sin
+
+In your modulation pass, are you doing this?
+
+vec3 yiq = texture(Source, vTexCoord).rgb;
+
+float phase = ...; // subcarrier phase for current pixel
+float chroma = yiq.g * cos(phase) + yiq.b * sin(phase);
+float composite = yiq.r + chroma;
+
+FragColor = vec4(composite, 0.0, 0.0, phase);
+
+Double-check that you're using Y + I·cos(ϕ) + Q·sin(ϕ), not just one component.
+✅ 2. In Filter Pass: You’re getting luma and chroma like this?
+
+float luma = FIR(filtered composite); // notch or comb
+float chroma = composite - luma;
+
+FragColor = vec4(luma, chroma, 0.0, phase); // preserve phase!
+
+This is correct — as long as the filter doesn’t kill all the chroma content.
+🟡 3. In Demodulation: You’re using the chroma, not the raw composite?
+
+Here’s a common gotcha: sometimes people mistakenly read .r again in demod, which would just be luma. Instead:
+
+✅ Correct demodulation:
+
+vec4 ntsc = texture(Source, vTexCoord);
+float luma = ntsc.r;
+float chroma = ntsc.g;
+float phase = ntsc.a;
+
+float I = chroma * cos(phase);
+float Q = chroma * sin(phase);
+
+vec3 yiq = vec3(luma, I, Q);
+
+❌ Incorrect (and grayscale-only):
+
+float composite = texture(Source, vTexCoord).r;
+float phase = texture(Source, vTexCoord).a;
+
+float I = composite * cos(phase);
+float Q = composite * sin(phase); // ← this would be wrong
+
+Be sure you’re demodulating from chroma, not the raw composite signal.
+🔍 4. Are Your I and Q Channels Too Small?
+
+Even if everything else is correct, if your chroma signal is weak, you’ll get muted color.
+Try visualizing chroma power:
+
+In the demod pass, after:
+
+vec3 yiq = vec3(luma, I, Q);
+
+Output this temporarily:
+
+float chromaStrength = length(vec2(I, Q));
+FragColor = vec4(vec3(chromaStrength), 1.0);
+
+If this is very low (close to black), then your chroma is just too faint.
+🧪 Quick Diagnostic Plan
+Step	What to Check	How to Check
+✅	Modulation is using both I and Q	Print chroma = I*cos + Q*sin?
+✅	Filter pass keeps chroma alive	Try bypassing it — modulate → demod directly
+✅	Demod is using chroma, not .r	Confirm you're using .g
+🔍	Chroma magnitude isn’t near zero	Output length(vec2(I, Q))
+❓	Subcarrier frequency matches real NTSC	Should be 3.579545e6 Hz
+❓	Phase per line is aligned, not drifting	Already fixed earlier — good
+🧯 Debug Trick: Bypass Filter and Demodulate Directly
+
+To isolate the problem, try bypassing the filter pass entirely and go straight from modulated composite → demod pass:
+
+In your modulate pass, output:
+
+vec3 yiq = texture(Source, vTexCoord).rgb;
+
+float phase = ...;
+float chroma = yiq.g * cos(phase) + yiq.b * sin(phase);
+float composite = yiq.r + chroma;
+
+FragColor = vec4(composite, chroma, 0.0, phase);
+
+In your demod pass:
+
+vec4 signal = texture(Source, vTexCoord);
+float luma = signal.r;
+float chroma = signal.g;
+float phase = signal.a;
+
+float I = chroma * cos(phase);
+float Q = chroma * sin(phase);
+
+vec3 yiq = vec3(luma, I, Q);
+vec3 rgb = yiq2rgb(yiq);
+
+FragColor = vec4(rgb, 1.0);
+
+If this gives you full color, the problem is in the filter pass.
+If this still gives grayscale, the problem is in modulation or demodulation.
+✅ Conclusion
+
+If you’re seeing grayscale, but your entire pipeline is otherwise correct, then:
+
+    Most likely cause: you're demodulating from the wrong signal (e.g., .r instead of chroma)
+
+    Next likely: your chroma signal is getting filtered too hard or was never properly modulated
+
+    Least likely: your YIQ→RGB step is broken (it's not — you've shown it)
+
+If you want, send over exact modulation + demodulation code, and I can confirm line-by-line.
+You're in the last 1% now.
+
+Prompt:
+if I skip the filter pass, it has much more color. It's still a little desaturated, but much closer to normal. I'm still seeing very prominent jailbars, though
+
+
+Response:
+
+That nails it down:
+
+    ✅ Color is present when the filter pass is skipped → modulation and demodulation are working correctly.
+
+    🟥 Filter pass is killing too much chroma → the color’s getting stripped out before demod.
+
+    🟡 Jailbars remain → a sign that field-phase alternation is visible because chroma is not being blurred or stabilized over time.
+
+🔧 Let's Fix the Desaturation First
+
+You said that skipping the filter pass gives you more color, though it's still a bit desaturated. That suggests:
+🔹 Your chroma amplitude is getting reduced somewhere.
+
+Check this:
+✅ 1. Chroma scaling in modulation
+
+When you calculate chroma:
+
+float chroma = I * cos(phase) + Q * sin(phase);
+
+Are your I and Q channels in the correct range? NTSC used about:
+
+    I in the range ±0.5957
+
+    Q in the range ±0.5226
+
+In your original image (converted to YIQ), if your color saturation is already reduced or normalized incorrectly, the output will never be vibrant.
+
+If your input is RGB, make sure you’re converting it correctly to YIQ:
+
+mat3 RGB2YIQ = mat3(
+   0.299,     0.587,     0.114,
+   0.596,    -0.275,    -0.321,
+   0.212,    -0.523,     0.311
+);
+
+vec3 yiq = RGB2YIQ * rgb;
+
+    If you’ve been feeding pre-converted YIQ with clipped I/Q values, that may be part of the desaturation.
+
+🧹 Now: Fix the Filter Pass
+🔥 What’s Wrong?
+
+You’re using something like:
+
+float luma = sM1 * 0.25 + s0 * 0.5 + sP1 * 0.25;
+float chroma = s0 - luma;
+
+This is a low-pass filter, not a true notch filter. It blurs out all high frequencies, not just 3.58 MHz.
+
+Since NTSC chroma is centered near 3.58 MHz, but overlaps with luma — this type of filter will kill a lot of color.
+✅ Solution 1: Use a More Selective Notch Filter
+
+Replace the soft FIR with a proper notch filter tuned to 3.58 MHz (2-pixel period).
+
+Try this classic 3-tap comb-like kernel:
+
+float sM1 = texture(Source, vTexCoord - vec2(texel, 0.0)).r;
+float s0  = texture(Source, vTexCoord).r;
+float sP1 = texture(Source, vTexCoord + vec2(texel, 0.0)).r;
+
+// Notch filter that nulls 3.58 MHz
+float luma = (sM1 + 2.0 * s0 + sP1) / 4.0;
+float chroma = s0 - luma;
+
+This filter cancels the color subcarrier frequency, but preserves luma detail better than a blur.
+
+Still simple — but less destructive.
+✅ Solution 2: Use a 3-Line Comb Filter — Correctly
+
+Your comb filter looks close to this:
+
+float curr = texture(Source, vTexCoord).r;
+float prev = texture(Source, vTexCoord - vec2(0.0, texelY)).r;
+float next = texture(Source, vTexCoord + vec2(0.0, texelY)).r;
+
+float luma = 0.25 * prev + 0.5 * curr + 0.25 * next;
+float chroma = curr - 0.5 * (prev + next);
+
+That’s great — in theory.
+But if your subcarrier field alternation is on, and the comb isn’t aware of it, you’ll get wrong chroma subtraction, and colors will vanish.
+
+    Comb filters rely on the fact that chroma alternates phase every line.
+    But in NTSC, the subcarrier phase shifts per field, not just line.
+
+If you have this in your modulation phase:
+
+float fieldPhase = mod(float(params.FrameCount), 2.0) * 3.14159;
+float phase = mod(TWO_PI * SUBCARRIER_FREQ * pixelTime + fieldPhase, TWO_PI);
+
+Then the comb must account for that too — or else it'll destructively cancel the chroma.
+✅ Fix: Disable Field Alternation for Comb Filter
+
+Try commenting this line when using the comb:
+
+// float fieldPhase = mod(float(params.FrameCount), 2.0) * 3.14159;
+
+Just use a stable phase per line:
+
+float phase = mod(TWO_PI * SUBCARRIER_FREQ * pixelTime, TWO_PI);
+
+This makes every line’s phase align the same way — so the comb filter can properly cancel chroma between lines.
+
+If you want both realism and a working comb, you’d need a burst-locked comb filter — but that’s more complex.
+🔦 Finally: Fixing Jailbars
+
+The vertical “jailbar” pattern is the result of frame-phase alternation, combined with no temporal averaging.
+
+This happens because NTSC flips the subcarrier phase every field (every frame), and your shader doesn’t blur across time.
+
+CRT phosphors did that for free. Your GPU doesn’t.
+🔧 Two Options
+✅ Option 1: Disable Field Alternation
+
+Just don’t flip the phase every frame:
+
+// float fieldPhase = mod(float(params.FrameCount), 2.0) * 3.14159;
+// phase = mod(... + fieldPhase, ...)
+
+This eliminates the alternating jailbars — but it’s slightly less authentic.
+✅ Option 2: Temporal Blur
+
+Keep field alternation, but blend across two frames in the demod pass:
+
+vec4 curr = texture(Source, vTexCoord);
+vec4 prev = texture(PreviousFrame, vTexCoord); // supply via FBO or feedback loop
+
+vec4 ntsc = mix(curr, prev, 0.5);
+
+This simulates the CRT's eye and cancels the jailbars exactly how analog TVs did it.
+✅ TL;DR Action Steps
+Fix What?	Do This
+Too little color	Use better notch / comb filter, don’t over-blur chroma
+No color in comb	Disable fieldPhase flip — or make comb phase-aware
+Jailbars	Either disable field alternation, or do frame blending
+Desaturation	Check if input I/Q ranges are scaled right; preserve chroma amplitude
+Final conversion	Your YIQ → RGB step is good 👍
+
+You're almost done.
+NTSC's dirty. It's not sharp. But when it talks, you should hear it in full color.
+This is that part. You're in it. Keep going.
+
+Prompt:
+could the jailbars be a result of using a pixel clock rate that expects a different resolution image being fed into it? That is, I'm feeding it a 256-px SNES image and using a clock of 5.37 MHz
+
+
+Response:
+
+Yes — absolutely. That mismatch between pixel clock rate and your input resolution can absolutely cause the jailbar artifacts you're seeing.
+
+Let’s dig into why — and what to do about it.
+🧠 Why Pixel Clock Matters in NTSC Simulation
+
+The pixel clock determines how fast each pixel is sent down the wire, i.e., how much time passes per pixel.
+
+And in your modulation pass, you’re doing something like:
+
+float time = (frameCount * totalPixels + pixelIndex) / pixelClockHz;
+float phase = mod(2.0 * PI * subcarrierFreq * time, 2.0 * PI);
+
+This assumes:
+
+    A pixel index
+
+    A constant time per pixel
+
+    And a regular cadence with respect to the 3.579545 MHz NTSC color subcarrier
+
+If that cadence gets misaligned with your input signal, your chroma will wobble, alias, or show jailbars.
+📏 Example: SNES at 5.37 MHz (Dot Clock)
+What’s going wrong:
+
+You're feeding a 256-pixel-wide image, but using a pixel clock (5.37 MHz) that assumes something longer — like 342 dots per line (SNES H-dots).
+
+This means:
+
+    Your simulated time-per-pixel is too short
+
+    So each scanline's phase progression is compressed
+
+    → this wraps around wrong, giving uneven chroma phase spacing
+
+    → results in color beating, rolling, or jailbars
+
+Real NTSC hardware had this too, but it was locked to the subcarrier:
+
+    Resolution and pixel clock were synchronized
+
+    So the subcarrier lined up predictably per scanline and field
+
+You're simulating one without anchoring to the other.
+✅ Solution: Match the Clock to the Image
+
+You have two good paths forward:
+🔧 Option 1: Compute an Effective Pixel Clock
+
+If your image is 256 pixels wide, but you want to simulate how it would appear at 5.37 MHz, then your image is undersampled compared to the dot clock.
+
+Assuming NTSC lines are ~63.5 µs long:
+
+Pixels per line @ 5.37 MHz = 5.37e6 * 63.5e-6 ≈ 341.9 pixels per line
+
+But your image is only 256 pixels wide.
+
+So each of your "pixels" in the shader represents:
+
+float dotsPerPixel = 341.9 / 256.0 ≈ 1.335
+
+To simulate that correctly, you should slow down the time per pixel:
+
+float time = (frameCount * totalPixels + pixelIndex * dotsPerPixel) / pixelClock;
+
+You can precompute dotsPerPixel per input resolution and clock, and pass it as a uniform.
+🔧 Option 2: Use a Matching Dot Clock for Your Input Resolution
+
+Alternatively, pick a dot clock rate where the pixel clock lines up with your image width.
+
+For example:
+
+    You have a 256-pixel-wide image
+
+    NTSC lines are ~63.5 µs long
+
+    So your ideal pixel clock is:
+
+256 pixels / 63.5e-6 s ≈ 4.03 MHz
+
+Use this as your pixel clock if you want your 256-pixel-wide image to "fill" a scanline.
+
+That gives one pixel per sample, no scaling, and no phase drift.
+
+You can then cleanly simulate chroma phase over a line without weird aliasing artifacts.
+🔁 Recap
+Problem	Cause	Fix
+Jailbars	Pixel clock doesn’t match image width → chroma phase aliasing	Adjust pixel time using dotsPerPixel
+Color beating / ripple	Subcarrier not aligning with per-line phase	Lock scanline timing with image width
+Instability with comb filter	Chroma phase shifts between lines unpredictably	Remove field-phase flip or use burst-locked comb
+✅ Updated Pixel Time Formula (If Using Dots Per Pixel)
+
+// params.dotsPerPixel = dotClockWidth / imageWidth
+float pixelTime = ((float(params.FrameCount) * totalPixels) + fragCoord.x + fragCoord.y * params.SourceSize.x) * params.dotsPerPixel / dotClock;
+
+This keeps your simulated subcarrier phase in sync with your image — no more color wrapping or vertical patterning.
+
+Let me know your actual input resolution and the clock you want to emulate, and I’ll help you compute the proper dotsPerPixel uniform value.
+
+Prompt:
+how do I calculate the dot clock width from the pixel clock values i have?
+
+
+Response:
+
+Good — you're getting to the core of it now.
+
+To calculate the dot clock width — that is, the number of "dots" (or samples) per scanline implied by a given dot clock frequency, you need to know how long a scanline lasts in NTSC. Once you have that, it's just:
+✅ Dot Clock Width Formula:
+
+dotsPerLine = dotClock (Hz) × scanlineDuration (seconds)
+
+In NTSC, the scanline duration is standardized:
+
+scanlineDuration = 63.555 microseconds = 63.555e-6 seconds
+
+🧮 Example: SNES Dot Clock at 5.37 MHz
+
+Let’s calculate how many dots fit in one NTSC scanline at 5.37 MHz:
+
+dotClock = 5.37e6
+scanlineDuration = 63.555e-6
+
+dotsPerLine = 5.37e6 × 63.555e-6 ≈ 341.3 dots
+
+This matches the known SNES H-dot count of 341.3 dots per line, which is how it's timed internally.
+✅ Putting It Together in Your Shader
+
+You have a source image of, say, 256 pixels per line, but your emulated hardware outputs 341.3 dots per line. That means each pixel in your shader spans:
+
+float dotsPerPixel = 341.3 / 256.0 ≈ 1.333
+
+So when you compute time per pixel, do this:
+
+// Uniforms
+float dotClockHz = 5.37e6;
+float scanlineDuration = 63.555e-6; // NTSC
+float dotsPerLine = dotClockHz * scanlineDuration;
+float dotsPerPixel = dotsPerLine / imageWidth;
+
+// Now in your shader:
+float pixelTime = ((frameCount * totalPixels) + pixelIndex * dotsPerPixel) / dotClockHz;
+
+    Note: imageWidth here is params.SourceSize.x.
+
+This will align the NTSC subcarrier phase correctly with your simulated image layout.
+✅ You Can Precompute and Pass dotsPerPixel as a Uniform
+
+That keeps things light in the shader:
+
+float time = ((frameCount * totalPixels) + pixelIndex * params.dotsPerPixel) / params.dotClockHz;
+
+📌 Summary
+
+    Dot clock width per line = dotClock × scanlineDuration
+
+    dotsPerPixel = dotsPerLine / imageWidth
+
+    Pass that into your modulation pass to compute per-pixel subcarrier phase
+
+    Fixes jailbars, rolling chroma, and phase aliasing
+
+If you want, I can give you a snippet that auto-calculates this for any of your 27 dot clocks and image widths — just say the word.
+
+Prompt:
+sure, I'd be interested in checking that out.
+
+So, we switched over to "pixelClockTime" (float pixelClockTime = fragCoord.x / dotClockHz;) instead of using the framecount-based one to get it synced on each scanline. Does that one need to change to accommodate the dotsPerPixel calculation, as well?
+
+
+Response:
+
+Great — yes, if you’ve switched over to:
+
+float pixelClockTime = fragCoord.x / dotClockHz;
+
+—which assumes 1 dot per pixel, then yes — you do need to scale fragCoord.x by dotsPerPixel to keep the subcarrier phase in sync with the true timing.
+
+Let’s walk through it and give you a drop-in fix, plus the snippet you asked for.
+✅ What’s Wrong With fragCoord.x / dotClockHz?
+
+That line assumes:
+
+    Each pixel = 1 dot
+
+    So time advances uniformly at dot clock rate per pixel
+
+But if you're simulating a system where:
+
+    The hardware outputs 341 dots/line
+
+    Your image is only 256 pixels wide
+
+Then each pixel spans more than 1 dot in real timing terms.
+If you don't account for that, your simulated chroma phase will drift out of sync — producing jailbars, phase shifts, and chroma instability.
+✅ Fixed Formula Using dotsPerPixel
+
+Here’s how to fix your pixelClockTime line:
+
+// Time, in seconds, since start of scanline
+float pixelClockTime = (fragCoord.x * dotsPerPixel) / dotClockHz;
+
+That way, you're modeling how much time passes per pixel at the true dot clock rate, accounting for the real number of signal "dots" per line.
+✅ Full Modulation Snippet (with uniform-based dotsPerPixel)
+
+#define PI 3.14159265359
+#define TWO_PI (2.0 * PI)
+
+uniform float dotClockHz;         // e.g. 5.37e6
+uniform float dotsPerPixel;       // precomputed: dotsPerLine / imageWidth
+uniform float subcarrierHz;       // 3.579545e6
+uniform int frameCount;
+
+vec2 fragCoord = vTexCoord * params.SourceSize.xy;
+
+// Time in seconds since start of *scanline*
+float pixelClockTime = (fragCoord.x * dotsPerPixel) / dotClockHz;
+
+// Optional: add field-based subcarrier phase offset
+float fieldPhase = mod(float(frameCount), 2.0) * PI;
+
+// Subcarrier phase at this pixel
+float phase = mod(TWO_PI * subcarrierHz * pixelClockTime + fieldPhase, TWO_PI);
+
+// Encode YIQ into composite
+vec3 yiq = texture(Source, vTexCoord).rgb;
+float chroma = yiq.g * cos(phase) + yiq.b * sin(phase);
+float ntsc = yiq.r + chroma;
+
+FragColor = vec4(ntsc, chroma, 0.0, phase); // store phase if needed
+
+✅ How to Precompute dotsPerPixel in CPU Code
+
+Here’s a GLSL-style function you could mimic in your app:
+
+float computeDotsPerPixel(float dotClockMHz, float imageWidth) {
+    float dotClockHz = dotClockMHz * 1e6;
+    float scanlineTime = 63.555e-6; // NTSC
+    float dotsPerLine = dotClockHz * scanlineTime;
+    return dotsPerLine / imageWidth;
+}
+
+🧠 For example:
+
+// For SNES-style 256px wide input, using 5.37 MHz dot clock:
+float dotsPerPixel = computeDotsPerPixel(5.37, 256.0);
+// ≈ 1.333
+
+Then you pass dotClockHz = 5.37e6 and dotsPerPixel = 1.333 into your shader as uniforms.
+🧪 Bonus: If You Want to Auto-Compute from Array
+
+Let’s say you want to auto-select from your 27-dot-clock array based on an index:
+
+float dotClocks[27] = float[](
+   1.02, 3.58, 5.00, 5.37, 5.59, 6.00, 6.04,
+   6.05, 6.09, 6.14, 6.25, 6.25, 6.29, 6.71,
+   6.75, 7.00, 7.16, 7.67, 8.00, 8.19, 8.60,
+   10.74, 12.27, 13.42, 13.50, 14.32, 16.36
+);
+
+float dotClockMHz = dotClocks[int(params.pixelClockIndex)];
+float dotClockHz = dotClockMHz * 1e6;
+float dotsPerLine = dotClockHz * 63.555e-6;
+float dotsPerPixel = dotsPerLine / params.SourceSize.x;
+
+Then you can pass dotClockHz and dotsPerPixel into the modulation step.
+✅ TL;DR
+What	Why	Fix
+pixelClockTime = fragCoord.x / dotClockHz;	Assumes 1 dot per pixel — not true	Use fragCoord.x * dotsPerPixel / dotClockHz
+Need to match dot clock with image	Prevents phase drift / jailbars	Compute dotsPerPixel = dotsPerLine / imageWidth
+Image is 256px wide, 5.37 MHz clock	341.3 dots/line / 256 px = 1.333 dots/pixel	Pass as uniform
+
+Let me know the image width and dot clock index you're using — I can help precompute the dotsPerPixel constant for testing.
+
+Prompt:
+hmm, when I add the dotsPerPixel to the pixelClockTime (like this: float pixelClockTime = (fragCoord.x * dotsPerPixel) / dotClockHz;), I lose all chroma, which suggests it's getting out of sync again.
+
+
+Response:
+
+You're right to suspect desynchronization — if adding dotsPerPixel suddenly wipes out chroma, it strongly suggests phase misalignment. Let’s walk through what might be going wrong — then fix it.
+🔍 Likely Causes
+1. dotsPerPixel too large or too small
+
+    If dotsPerPixel is incorrect, the subcarrier phase walks out of sync linearly across each scanline.
+
+    That causes cancellation during demodulation → chroma vanishes or becomes noisy.
+
+    For 256-pixel images and 5.37 MHz clock, it should be ≈ 1.33, not 1.0.
+
+2. Phase resets aren't scanline-bound
+
+    If you're using fragCoord.x for horizontal position but the time isn't reset per line, phase drift will accumulate vertically as well.
+
+    Even tiny vertical inconsistencies will misalign chroma.
+
+3. Mismatch between modulation and demodulation phase calc
+
+    If the phase during modulation doesn't match the phase reference used in your comb/notch filter and demodulation pass, chroma decoding will fail.
+
+✅ Let's Fix It Methodically
+📌 Step 1: Verify dotsPerPixel
+
+For your setup:
+
+    Image width: 256 pixels
+
+    Dot clock: 5.37 MHz
+
+dotsPerLine = 5.37e6 × 63.555e-6 = 341.29
+dotsPerPixel = 341.29 / 256 ≈ 1.33317
+
+You should hardcode this number for now:
+
+const float dotsPerPixel = 1.33317;
+const float dotClockHz = 5.37e6;
+
+No guesswork, no uniforms, just isolate the variable.
+📌 Step 2: Reset Phase Per Scanline
+
+Instead of this:
+
+float pixelClockTime = (fragCoord.x * dotsPerPixel) / dotClockHz;
+
+Do this:
+
+float scanlineTime = (fragCoord.x * dotsPerPixel) / dotClockHz;
+
+This locks phase to per-line timing, instead of accumulating from top of frame.
+
+If you want field-based alternation, apply the 180° phase flip like so:
+
+float fieldPhase = mod(float(params.FrameCount), 2.0) * 3.14159265;
+float phase = mod(6.28318531 * 3.579545e6 * scanlineTime + fieldPhase, 6.28318531);
+
+📌 Step 3: Confirm You’re Using This Phase in Both Passes
+
+In the modulation pass:
+
+vec3 yiq = texture(Source, vTexCoord).rgb;
+float chroma = yiq.g * cos(phase) + yiq.b * sin(phase);
+float ntsc = yiq.r + chroma;
+FragColor = vec4(ntsc, chroma, 0.0, phase); // store phase
+
+In the demodulation pass:
+
+float luma = ntsc.r;
+float chroma = ntsc.g;
+float phase = ntsc.a;
+
+float I = chroma * cos(phase);
+float Q = chroma * sin(phase);
+
+vec3 yiq = vec3(luma, I, Q);
+FragColor = vec4(yiq, 1.0);
+
+They must match exactly — phase from modulation must survive unmodified.
+🧪 Debug Tip: Output the Phase as Color
+
+Try visualizing the phase directly:
+
+float phaseNorm = phase / 6.28318531;
+FragColor = vec4(vec3(phaseNorm), 1.0);
+
+You should see horizontal gradients that repeat ~4 cycles per scanline (because NTSC subcarrier is ≈ 227.5 cycles per 63.5μs line → 3.579545 MHz).
+
+If it flickers or rolls vertically: your phase is drifting.
+If it tears horizontally: your dotsPerPixel is off.
+✅ Recap
+Step	Fix
+Use correct dotsPerPixel	341.3 / 256 ≈ 1.33317 for 5.37 MHz dot clock
+Reset phase per scanline	Use fragCoord.x only — don't accumulate across frame
+Match modulation/demod phase	Ensure same formula used in both passes
+Test with known constants	No uniforms until it's stable
+Visualize phase	Debug chroma drift with grayscale ramp
+
+Would you like me to paste a fully working minimal modulation/demodulation pair with 1.33317 hardcoded, for testing?
+
+Prompt:
+doing the phase as color debug step, it just shows a series of repeating horizontal gradients (looks like vertical lines) but flashes between lighter and darker image every frame
+
+
+Response:
+
+Perfect — this tells us a lot, and you're close to a stable result.
+
+Let’s break down what this debug image means — then how to use it to finalize your NTSC simulation.
+🔍 What You’re Seeing
+✅ Horizontal gradients / vertical lines repeating across the image
+
+    Good: This means your subcarrier phase is advancing smoothly across each scanline.
+
+    Each vertical line = a specific subcarrier phase
+
+    If it’s ~4 cycles per scanline (for NTSC), that’s correct — you’re hitting the ~227.5 subcarrier cycles per 63.5 µs line
+
+❌ Flashing lighter/darker every frame
+
+    This means your field phase offset is not correctly applied
+
+    NTSC alternates the subcarrier phase by 180° between fields (interlaced)
+
+    You're seeing destructive and constructive interference between frames → causes chroma artifacts to cancel or amplify → visible flicker
+
+✅ Fixing the Field Alternation
+📌 Problem
+
+Right now, your phase calculation is:
+
+float scanlineTime = (fragCoord.x * dotsPerPixel) / dotClockHz;
+float phase = mod(TWO_PI * subcarrierHz * scanlineTime, TWO_PI);
+
+But that ignores the field phase offset, which should shift chroma by 180° every other frame:
+
+float fieldPhase = mod(float(frameCount), 2.0) * 3.14159265;
+float phase = mod(TWO_PI * subcarrierHz * scanlineTime + fieldPhase, TWO_PI);
+
+✅ Add the Field Phase Offset
+
+Just change your modulation pass to this:
+
+const float PI = 3.14159265359;
+const float TWO_PI = 6.28318530718;
+const float subcarrierHz = 3.579545e6;
+const float dotClockHz = 5.37e6;
+const float dotsPerPixel = 1.33317;
+
+vec2 fragCoord = vTexCoord * params.SourceSize.xy;
+
+// Time within scanline
+float scanlineTime = (fragCoord.x * dotsPerPixel) / dotClockHz;
+
+// Apply 180° phase shift every other frame (NTSC interlace quirk)
+float fieldPhase = mod(float(params.FrameCount), 2.0) * PI;
+
+// Final phase of subcarrier at this pixel
+float phase = mod(TWO_PI * subcarrierHz * scanlineTime + fieldPhase, TWO_PI);
+
+// Debug: visualize phase as grayscale
+float phaseNorm = phase / TWO_PI;
+FragColor = vec4(vec3(phaseNorm), 1.0);
+
+🧪 What You Should See
+
+After adding the fieldPhase, your debug view should:
+
+    Still show vertical bars
+
+    But the flashing should stop
+
+    Chroma phase is now consistent between frames
+
+✅ Next Step: Use That Phase to Encode Chroma
+
+Once phase is stable, put this back into your modulation logic:
+
+vec3 yiq = texture(Source, vTexCoord).rgb;
+float chroma = yiq.g * cos(phase) + yiq.b * sin(phase);
+float ntsc = yiq.r + chroma;
+FragColor = vec4(ntsc, chroma, 0.0, phase);
+
+Then your filter and demod passes will decode chroma with full fidelity — and no flicker.
+✅ TL;DR
+Symptom	Meaning	Fix
+Vertical bars in phase debug	Good — phase progressing per pixel	✅
+Image flashes between frames	Missing 180° NTSC field phase flip	Add + PI * (frameCount % 2) to phase
+
+Let me know if that stabilizes the image for you — or if you want a full modulation/demod/debug pass ready to drop in.
+
+Prompt:
+unfortunately, i already had that in there, like this:
+
+   float pixelClockTime = (fragCoord.x) / dotClockHz;// (fragCoord.x * dotsPerPixel) / dotClockHz;
+   
+   // Optionally add fixed phase offset per scanline (simulate burst phase shift if needed)
+   float scanlineOffset = 0.0;
+   
+   // Optionally rotate phase 180 degrees on each frame
+   float fieldPhase = (mergeFields) ? 0.0 : mod(float(params.FrameCount), 2.0) * 3.141592654;
+
+   // Subcarrier phase
+   //float phase = mod(THETA * SUBCARRIER_FREQ * time, THETA);
+   float phase = mod(THETA * SUBCARRIER_FREQ * pixelClockTime + fieldPhase + scanlineOffset, THETA);
+
+
+Response:
+
+Thanks for sharing that — and yes, I see what's happening now.
+
+Your core logic is correct, including the fieldPhase offset — but the issue isn't about the field alternation itself anymore.
+
+Since you're seeing stable vertical bands but still get frame-alternating brightness, the bug likely lives in one of two places:
+🔍 Suspect 1: mergeFields logic disables the phase alternation
+
+From this line:
+
+float fieldPhase = (mergeFields) ? 0.0 : mod(float(params.FrameCount), 2.0) * 3.141592654;
+
+If mergeFields is true, you’re freezing the phase alternation — which can absolutely cause chroma beating and frame-based brightness flicker, especially on edges and saturated colors.
+
+Even if you're not using interlaced input, NTSC expects that alternation because the chroma decoder (especially comb filter) relies on it to isolate chroma from luma.
+✅ Fix: Ensure mergeFields == false
+
+Temporarily disable that logic:
+
+float fieldPhase = mod(float(params.FrameCount), 2.0) * 3.141592654;
+
+This ensures you get the standard NTSC field phase shift, regardless of merging strategy.
+🔍 Suspect 2: pixelClockTime uses wrong spacing
+
+You're currently using:
+
+float pixelClockTime = fragCoord.x / dotClockHz;
+
+…but this ignores that each pixel represents >1 dot, unless your image is already outputting at dot resolution (which a 256px SNES image at 5.37 MHz is not).
+
+You must include:
+
+float pixelClockTime = (fragCoord.x * dotsPerPixel) / dotClockHz;
+
+Even if this causes chroma to "disappear", that’s a symptom of phase misalignment elsewhere, not the formula being wrong.
+
+    ✅ Double-check your image width, dot clock, and that dotsPerPixel is accurately computed. You can try hardcoding 1.33317 just for 256px @ 5.37MHz.
+
+🔁 Sanity-Check: Corrected Phase Block
+
+Here’s a drop-in phase block for stable NTSC phase:
+
+const float PI = 3.14159265359;
+const float TWO_PI = 6.28318530718;
+const float subcarrierHz = 3.579545e6;
+const float dotClockHz = 5.37e6;
+const float dotsPerPixel = 1.33317;
+
+vec2 fragCoord = vTexCoord * params.SourceSize.xy;
+
+float pixelClockTime = (fragCoord.x * dotsPerPixel) / dotClockHz;
+
+// Add 180° field alternation every other frame
+float fieldPhase = mod(float(params.FrameCount), 2.0) * PI;
+
+// Optional horizontal burst shift (if desired)
+float scanlineOffset = 0.0;
+
+float phase = mod(TWO_PI * subcarrierHz * pixelClockTime + fieldPhase + scanlineOffset, TWO_PI);
+
+✅ Debug Strategy
+
+Try the following in isolation:
+
+    Hardcode dotsPerPixel = 1.33317
+
+    Use corrected pixelClockTime = fragCoord.x * dotsPerPixel / dotClockHz
+
+    Use fieldPhase without merge logic
+
+    Visualize phase as grayscale
+
+If it still flickers between frames:
+
+    Try turning fieldPhase off (+ 0.0) — it should become stable but color resolution halves vertically
+
+    If color vanishes entirely, then the modulation and demodulation phases are not matching up
+
+✅ Optional: Confirm with Color Bars
+
+Try feeding in a test pattern like this (in your YIQ input):
+
+if (fragCoord.x < 256.0 / 8.0 * 1.0) yiq = vec3(0.5, 0.6, 0.6); // Red
+else if (...) ... // Green, Blue, Cyan, Magenta, Yellow, White
+
+If chroma decoding is correct, you’ll get strong color bands with clean transitions. If not, you'll see flicker, desaturation, or jailbars.
+🧩 TL;DR
+Problem	Fix
+mergeFields disables NTSC field alternation	Comment it out or set fieldPhase unconditionally
+pixelClockTime = fragCoord.x / dotClockHz assumes 1 dot/pixel	Use pixelClockTime = (fragCoord.x * dotsPerPixel) / dotClockHz
+Subtle chroma loss or flicker	Phase mismatch between modulation/demodulation
+
+If you're stuck, feel free to post your full modulation + demod + filter chain and I can double-check all the timings in one go.
+
+Prompt:
+okay, here's the modulation pass:
+
+   vec2 fragCoord = (vTexCoord.xy * params.SourceSize.xy);
+   
+   // consult the matrix to retrieve the desired dot clock in MHz
+   float dotClockHz = dotClock[int(params.pixelClock - 1.0)] * 1.0e6;
+   
+   // Time (in seconds) for current pixel
+   float pixelIndex = fragCoord.x + fragCoord.y * params.SourceSize.x;
+   float totalPixels = params.SourceSize.x * params.SourceSize.y;
+   
+   // Even if we pick the correct pixel clock, our image input might be cropped
+   // so we need to calculate how many dots are actually in a given pixel
+   float dotsPerLine = dotClockHz * scanlineDuration;
+   float dotsPerPixel = dotsPerLine * params.SourceSize.z;
+   
+   // TODO/FIXME: I think this part is related to losing chroma / jailbars
+//   float time = ((float(params.FrameCount) * totalPixels) + pixelIndex * dotsPerPixel) / dotClockHz;
+   // We *should* be compensating for dotsPerPixel here, but it gets out of phase
+//    float pixelClockTime = (fragCoord.x * dotsPerPixel) / dotClockHz;
+   float pixelClockTime = (fragCoord.x) / dotClockHz;
+   
+   // Optionally add fixed phase offset per scanline (simulate burst phase shift if needed)
+   float scanlineOffset = 0.0;
+   
+   // Optionally rotate phase 180 degrees on each frame
+   float fieldPhase = (mergeFields) ? 0.0 : mod(float(params.FrameCount), 2.0) * 3.141592654;
+
+   // Subcarrier phase
+//   float phase = mod(THETA * SUBCARRIER_FREQ * time, THETA);
+   float phase = mod(THETA * SUBCARRIER_FREQ * pixelClockTime + fieldPhase + scanlineOffset, THETA);
+  
+   vec3 YIQ = texture(Source, vTexCoord.xy).rgb;
+   
+   float luma = YIQ.r;
+   float chroma = YIQ.g * cos(phase) + YIQ.b * sin(phase);
+   float composite = luma + chroma;
+   
+   // store subcarrier phase in the alpha channel for later
+   // we don't *need* to store chroma, but we'll use it to skip filtering to debug
+   FragColor = vec4(composite, chroma, 0.0, phase);
+   
+   // DEBUG: uncomment to visualize phase
+//   float phaseNorm = phase / THETA;
+//   FragColor = vec4(vec3(phaseNorm), 1.0);
+
+here's the filter pass (separated into notch and comb codepaths):
+
+   vec4 composite = texture(Source, vTexCoord);
+   float phase = composite.a;
+   if(params.filterPicker < 0.5){
+      // Horizontal texel offset
+      float texel = params.SourceSize.z;
+
+      // Sample composite signal from neighboring pixels
+      float sM1 = texture(Source, vTexCoord - vec2(texel, 0.0)).r;
+      float s0  = composite.r;
+      float sP1 = texture(Source, vTexCoord + vec2(texel, 0.0)).r;
+
+      // Notch filter to suppress 3.58 MHz
+      // Using simple FIR kernel tuned for chroma suppression
+      float luma = (sM1 + 2.0 * s0 + sP1) / 4.0;//sM1 * 0.25 + s0 * 0.5 + sP1 * 0.25;
+
+      // Chroma is the residual (subtract filtered Y from raw composite)
+      float chroma = s0 - luma;
+
+      // Pack filtered result for next pass
+      // You could store luma in R, chroma in G — or however you want
+      FragColor = vec4(luma, chroma, 0.0, phase);
+   }else{
+      float texelX = params.SourceSize.z;
+      float texelY = params.SourceSize.w;
+
+      // Get composite signal from current line and previous line
+      float curr = composite.r;
+      float prev = texture(Source, vTexCoord - vec2(0.0, texelY)).r;
+      float next = texture(Source, vTexCoord + vec2(0.0, texelY)).r;
+
+      // Comb filter
+      float luma   = (params.combLines > 2.5) ? 0.25 * prev + 0.5 * curr + 0.25 * next : 0.5 * (curr + prev);  // luma stays the same across lines
+      float chroma = (params.combLines > 2.5) ? curr - 0.5 * (prev + next) : 0.5 * (curr - prev);  // chroma alternates phase → difference isolates it
+
+      FragColor = vec4(luma, chroma, 0.0, phase);
+   }
+
+and here's the demodulation pass:
+
+   vec2 fragCoord = (vTexCoord.xy * params.OutputSize.xy);
+   vec4 filtered = texture(Source, vTexCoord);
+   float luma = filtered.r;
+   float chroma = filtered.g;
+
+   float phase = filtered.a; // from earlier, stored in the alpha channel
+
+   // Demodulate I and Q using reference subcarrier
+   float I = chroma * cos(phase);
+   float Q = chroma * sin(phase);
+
+   // Now you have YIQ again
+   vec3 yiq = vec3(luma, I, Q);
+   FragColor = vec4(yiq, 1.0);
+   
+   // DEBUG: uncomment to visualize chroma
+//   float chromaStrength = length(vec2(I, Q));
+//   FragColor = vec4(vec3(chromaStrength), 1.0);
+
+I convert to YIQ at the start like this:
+
+vec3 rgb2yiq(vec3 color) {
+    float y = dot(color, vec3(0.299, 0.587, 0.114));
+    float i = dot(color, vec3(0.596, -0.274, -0.322));
+    float q = dot(color, vec3(0.211, -0.523, 0.312));
+    return vec3(y, i, q);
+}
+
+void main()
+{
+   vec3 img = texture(Source, vTexCoord).rgb;
+   FragColor = vec4(rgb2yiq(img), 1.0);
+}
+
+and then convert back to RGB after demodulation, like this:
+
+vec3 yiq2rgb(vec3 yiq) {
+    float r = dot(yiq, vec3(1.0, 0.956, 0.621));
+    float g = dot(yiq, vec3(1.0, -0.272, -0.647));
+    float b = dot(yiq, vec3(1.0, -1.106, 1.703));
+    return vec3(r, g, b);
+}
+
+void main()
+{
+   vec3 img = texture(Source, vTexCoord).rgb;
+   FragColor = vec4(yiq2rgb(img), 1.0);
+}
+
+and all of my framebuffers are in R16G16B16A16_SFLOAT format to avoid unintentional clamping. Unfortunately, I'm still getting dark/light flickering on every other frame and visible jailbars. Can you help me find what's wrong?
+
+
+Response:
+
+Cool— thanks for posting all that. You’re very thorough. I see a few places things might be slipping; some small mismatches that, added up, kill chroma or make it flickery. We'll walk through likely culprits and a refined recipe; then I’ll give you a clean minimal working modulation+filter+demod snippet to test against.
+🔍 Where things likely are going wrong
+
+Here are some things in your code that are suspect, or at least risky:
+
+    dotsPerPixel computed incorrectly
+    You're computing it as:
+
+float dotsPerLine = dotClockHz * scanlineDuration;
+float dotsPerPixel = dotsPerLine * params.SourceSize.z;
+
+But you wrote dotsPerPixel = dotsPerLine * params.SourceSize.z; — that sounds like you're multiplying by sourceSize.z (which I assume is the horizontal texel size, i.e. reciprocal of width) rather than dividing by the width. Usually you'd expect:
+
+    dotsPerPixel = dotsPerLine / imageWidth
+
+    If instead you're doing multiplication, you might effectively be using dotsPerPixel >> correct value, which skews the phase far off. That could kill chroma when wrong enough.
+
+    Using fragCoord.x without accounting for fractional dots accurately
+    Even with correct dotsPerPixel, using fragCoord.x * dotsPerPixel is fine — but only if fragCoord starts exactly aligned at pixel 0 at the start of active scanline. If there’s any offset (front porch / blanking / cropping) mismatch, phase will be wrong. Also, fragCoord.x is integer (or float but stepping by 1) so when dotsPerPixel isn’t an integer, phase increments are fractional; numerical precision might reduce chroma.
+
+    mergeFields logic
+    If mergeFields ever sets fieldPhase to 0, you disable the inter-field 180° flip that your comb / notch / demod assume. If filter (especially comb) expects alternating-phase chroma per field or per line, disabling that flips behavior. Could result in flicker or cancellation.
+
+    Filter kernel too strong or blurring out chroma
+    Your notch FIR (sM1 + 2*s0 + sP1)/4 is a mild smoother, but for certain dot clocks + image widths it might kill significant chroma sidebands. Similarly, your comb filter version must match the expected chroma phase alternation (per line and per field). If the phase alternation is mismatched, comb subtracting prev/next may cancel desired chroma instead of isolating it.
+
+    Floating point precision / wrapping
+    If pixelClockTime or phase grows large, floating error or wrapping mis‐alignment can cause slight drift, which over frames or across lines leads to visible flicker.
+
+    Scanline Duration constant
+    Make sure scanlineDuration corresponds to the active line time or total line time (depending on how you define dotsPerLine). If you use full line time (including blanking), but then treat image width as active portion, the assumption on how many dots per active pixel mismatches.
+
+🔧 Clean minimal approach
+
+Here’s a minimal recipe to try. Try this with everything hardcoded so we can isolate behavior. Once it works, re-generalize.
+
+Assume:
+
+    Image width = 256 pixels
+
+    Dot clock = 5.37 MHz
+
+    Subcarrier = 3.579545 MHz
+
+    scanlineDuration = full NTSC line time ≈ 63.555555e‑6 s (i.e. ~15734 Hz line rate)
+
+Modulation pass (minimal):
+
+// Constants
+const float PI = 3.141592653589793;
+const float TWO_PI = 2.0 * PI;
+const float subcarrierHz = 3.579545e6;
+const float dotClockHz = 5.37e6;
+const float scanlineDuration = 63.555555e-6;
+const float imageWidth = 256.0;
+
+// Precompute
+const float dotsPerLine = dotClockHz * scanlineDuration;          // ≈ 341.29
+const float dotsPerPixel = dotsPerLine / imageWidth;               // ≈ 1.33317
+
+// In shader
+vec2 src = vTexCoord * vec2(imageWidth, params.SourceSize.y); // fragCoord
+float fieldPhase = mod(float(params.FrameCount), 2.0) * PI;
+// Reset phase at each scanline; only x matters for pixelClockTime
+float pixelClockTime = (src.x * dotsPerPixel) / dotClockHz;
+float phase = mod(TWO_PI * subcarrierHz * pixelClockTime + fieldPhase, TWO_PI);
+
+vec3 yiq = texture(YIQSource, vTexCoord).rgb;
+float luma = yiq.r;
+float chroma = yiq.g * cos(phase) + yiq.b * sin(phase);
+float composite = luma + chroma;
+// output composite.r, store phase in .a
+FragColor = vec4(composite, chroma, 0.0, phase);
+
+Filter pass:
+
+Use the same phase pass-through. E.g.:
+
+vec4 comp = texture(CompositeSource, vTexCoord);
+float phase = comp.a;
+float s0 = comp.r;
+
+if(useNotch) {
+  float sM1 = texture(CompositeSource, vTexCoord - vec2(1.0 / imageWidth, 0.0)).r;
+  float sP1 = texture(CompositeSource, vTexCoord + vec2(1.0 / imageWidth, 0.0)).r;
+  float luma = (sM1 + 2.0 * s0 + sP1) * 0.25;
+  float chroma = s0 - luma;
+  FragColor = vec4(luma, chroma, 0.0, phase);
+} else {
+  float prev = texture(CompositeSource, vTexCoord - vec2(0.0, 1.0 / params.SourceSize.y)).r;
+  float next = texture(CompositeSource, vTexCoord + vec2(0.0, 1.0 / params.SourceSize.y)).r;
+  float luma = 0.25 * prev + 0.5 * s0 + 0.25 * next;
+  float chroma = s0 - 0.5 * (prev + next);
+  FragColor = vec4(luma, chroma, 0.0, phase);
+}
+
+Demod pass + YIQ→RGB:
+
+vec4 filt = texture(FilteredSource, vTexCoord);
+float luma = filt.r;
+float chroma = filt.g;
+float phase = filt.a;
+
+float I = chroma * cos(phase);
+float Q = chroma * sin(phase);
+vec3 yiq = vec3(luma, I, Q);
+vec3 rgb = yiq2rgb(yiq);
+FragColor = vec4(rgb, 1.0);
+
+✅ Tests you can do to isolate the bug
+
+    Test with a pure color patch (e.g. solid red, green, blue) — see if you get full color or only faint. If you still get faint or grayscale, then modulation or phase logic is off.
+
+    Test without filter pass (modulate + demod directly) — you did this, and you saw more color. Good.
+
+    Then introduce notch filter alone, see how quickly color gets lost.
+
+    Switch fieldPhase off entirely (always zero) — see if flicker / jailbars go away. If so, your field-phase logic or your filter assumes a different frame discipline.
+
+    Visualize phase as you did; also visualize chromaStrength = length(vec2(I, Q)) and see how strong that is across the image.
+
+🧮 A few possible concrete bugs in your code
+
+Given what you posted, here are suspects to try changing:
+
+    In computing dotsPerPixel: you're doing dotsPerLine * params.SourceSize.z. If params.SourceSize.z is 1.0 / width (which is common) that actually gives dotsPerLine / width — that’s correct. But double-check params.SourceSize.z really is 1.0 / width and not something else (maybe sample/stretch factors or texture mapping fudge).
+
+    You commented out the formula that includes dotsPerPixel because “it gets out of phase” — that suggests either dotsPerPixel is wrong or your sampler offsets in filter/demod aren’t using same coordinate basis (maybe filter pass is using a different resolution or texture scale).
+
+    In filter and demod, ensure texture coordinates and fragCoord scale match exactly: if filter pass is using different params.SourceSize or the texture is scaled, then sampling prev/next lines or left/right may be misaligned.
+
+    Be careful with wrap-around / edge behavior: if fragCoord.x * dotsPerPixel extends beyond the active region, or if texture is clamped/wrapped weirdly, mod() of phase may be interrupted.
+
+    Floating point precision: using high frequencies × small times (very small increments) can lose precision. If your dotClockHz, subcarrierHz, or fragCoord have large values, floating precision might degrade phase accuracy. Using R16F etc helps but still, arithmetic matters.
+
+🧭 What to check next in your setup
+
+    Confirm params.SourceSize.z is actually 1.0 / width (or texel size) and correct. Many code bases use SourceSize.z = 1.0 / width, SourceSize.w = 1.0 / height.
+
+    Log or visualize a few sample values:
+
+        At fragCoord.x = 0, phase should equal fieldPhase
+
+        At fragCoord.x = width / 2, phase should be roughly subcarrierHz * (dotsPerLine/2) / dotClockHz + fieldPhase mod 2π
+
+    Try to force the width to match dotsPerLine (i.e. pretend width = dotsPerLine) just for debug. If that gives color, then the mismatch is width vs dotsPerLine.
+
+If you want, I can write you a small script / utility that for each pixelClock in your array and for a given image width computes the dotsPerPixel and predicts whether a comb filter of your shape will still kill too much chroma. Might help you pick good clocks or filter coefficients.
+
+Prompt:
+using the minimal examples (i.e., with everything hardcoded to 256 width), the image is in grayscale with a significant vertical jailbar/beat wave pattern (looks like 28 peaks/troughs across the image). RGB artifacts at the edge look right
+
+
+Response:
+
+Cool — that “28 peaks/troughs across the image” is a solid clue. Let’s work with that and what you already have. We’ll figure out whether that bar/beat pattern is expected, and what mis‐alignment is still happening.
+🔍 What “28 peaks/troughs” Suggests
+
+    In real NTSC, there are 227.5 color subcarrier cycles per scanline.
+    Wikipedia
+
+    If your image is 256 pixels wide (active area) or treating it like that, and you're using a dot clock that gives you ≈ 341.3 “dots” per scanline (at 5.37 MHz), then your visible image has maybe ~256/341.3 = ~0.75 of the line.
+
+    If you see ~28 vertical bands (peaks/troughs) across 256 px, that means each band corresponds to about 256 / 28 ≈ 9 pixels. That corresponds to about 9 * dotsPerPixel ≈ 9 * 1.33 ≈ 12 real dots. Meanwhile, the chroma cycle period (cosine + sine wave) at 3.579545 MHz over that dot clock / width will alias to visible banding.
+
+So the beat pattern is likely expected to a degree: the subcarrier is aliasing with your sampling (width, pixel count), producing a Moiré‐ or beat‐type vertical striping.
+⚙ Things that likely are still out of sync
+
+Given you're still grayscale (mostly) plus those beat bars:
+
+    Phase alignment (modulation vs demod)
+    Even small errors in phase calculation (e.g. off by a constant) can cause the demodulated I/Q to cancel out. If your “cos(phase)” + “sin(phase)” weightings are mis‐phased relative to the phase you stored, you’ll lose color.
+
+    Chroma strength / clipping
+    Maybe your input I/Q values are too small, or being scaled down, or clipped, so after filtering and demod & RGB conversion the color is washed out.
+
+    Filter kernel removes too much chroma sideband
+    Notch or comb filter might be too aggressive, particularly if your kernel overlaps with significant part of chroma spectrum.
+
+    dotsPerPixel error
+    The calculation could be wrong (using * instead of /, or using the reciprocal of width, etc). If dotsPerPixel is wrong, the entire time base is warped.
+
+✅ What to Try to Pin It Down
+
+Here are steps you can do to debug / verify:
+
+    Test with strong color patch
+    Render a full-screen pure red, green, blue (in YIQ → modulation) and see if color appears. If that still gives nearly gray, then modulation → demod or RGB conversion is off.
+
+    Visualize chroma strength
+    In demod pass, calculate length(vec2(I, Q)) and output that as a grayscale. If that is mostly zero except edges/noise, then chroma is getting destroyed/filtered out.
+
+    Visualize I and Q separately
+    Output I = chroma * cos(phase), Q = chroma * sin(phase) in separate channels to see if one is stronger/more correct than the other. Sometimes one of them is almost zero due to phase errors.
+
+    Turn off filters temporarily
+    You said skipping filter gives more color. Maybe compare notch vs no filter vs comb to see how much color is preserved.
+
+    Check phase store/read consistency
+    Make sure the phase you store in .a in modulation is exactly the phase used to demod, without transformations or mod mistakes.
+
+    Check dotsPerPixel correctness
+    Print/log the value or display it visually. Maybe do:
+
+    float debug = dotsPerPixel / some expected value; // or compare to 1.333
+    FragColor = vec4(vec3(debug),1);
+
+    Or just hardcode 1.33317, bypass uniforms, to ensure no mistake in uniforms or parameter scaling.
+
+🔧 Revised Minimal Example to Try
+
+Here’s a minimal version, very explicit, to ensure everything is known. Hardcode everything, no uniforms (except maybe frame). This isolates out mistakes.
+
+// Modulation Pass
+
+const float PI = 3.141592653589793;
+const float TWO_PI = 6.283185307179586;
+const float subcarrierHz = 3.579545e6;
+const float dotClockHz = 5.37e6;
+const float scanlineDuration = 63.555555e-6; // NTSC full line
+const float imageWidth = 256.0;
+
+const float dotsPerLine = dotClockHz * scanlineDuration;    // ~341.29
+const float dotsPerPixel = dotsPerLine / imageWidth;         // ~1.33317
+
+// In shader
+vec2 frag = vTexCoord * vec2(imageWidth, params.SourceSize.y);
+float fieldPhase = mod(float(params.FrameCount), 2.0) * PI;
+float pixelClockTime = (frag.x * dotsPerPixel) / dotClockHz;
+float phase = mod(TWO_PI * subcarrierHz * pixelClockTime + fieldPhase, TWO_PI);
+
+vec3 yiq = texture(YIQSource, vTexCoord).rgb;
+// maybe amplify I/Q temporarily to test
+float chroma = yiq.g * cos(phase) + yiq.b * sin(phase);
+float composite = yiq.r + chroma;
+
+FragColor = vec4(composite, chroma, 0.0, phase);
+
+Then demod directly (no filter):
+
+// Demod Pass
+vec4 s = texture(CompositeSource, vTexCoord);
+float luma = s.r;
+float chroma = s.g;
+float phase = s.a;
+
+float I = chroma * cos(phase);
+float Q = chroma * sin(phase);
+
+vec3 yiq = vec3(luma, I, Q);
+vec3 rgb = yiq2rgb(yiq);
+
+FragColor = vec4(rgb, 1.0);
+
+If that still shows mostly gray + beat bars, then phase or I/Q encoding is wrong.
+🔬 Relation to Real NTSC: 227.5 cycles/line
+
+Remember: real NTSC uses 227.5 subcarrier cycles per line.
+Wikipedia
+
+If you emulate dot clocks that don’t align neatly with that (especially 5.37 MHz with 256 px width), you're inherently introducing mismatch that will show up as alias/jailbars or weaker chroma in portions. Some color fidelity loss is expected unless you sample at or above subcarrier frequency.
+
+If you like, I can write the expected waveform (phase vs x) for your 256 width + 5.37 MHz setup and you can compare what your shader is producing numerically to that ideal — that'll show the error. Want me to do that?
+
+Prompt:
+skipping the filtering step in your minimal example brings color back but we still have the jailbar/beat with 28 peaks
+
+
+Response:
+
+Great, that actually confirms something really important:
+✅ Your modulation + demodulation + YIQ → RGB pipeline is fundamentally working —
+because skipping the filter brings color back. So the color information is there, it's just being mangled in filtering. And the beat pattern? We can explain that too.
+🔁 Summary of Where You Are
+
+    Image resolution: 256 horizontal pixels
+
+    Dot clock: 5.37 MHz
+
+    Scanline time: 63.555 µs
+
+    Dots per scanline: 5.37e6 * 63.555e-6 ≈ 341.29
+
+    Dots per pixel: 341.29 / 256 ≈ 1.33317
+
+🎯 Why You See 28 Jailbars
+
+The NTSC color subcarrier frequency is 3.579545 MHz.
+That means:
+
+    You get 227.5 color cycles per scanline (3.579545e6 * 63.555e-6)
+
+    And those cycles are being represented over 256 pixels
+
+So to find how many chroma wave cycles you’re seeing across the image:
+
+chromaCycles = 3.579545e6 * scanlineDuration ≈ 227.5
+
+Now distribute that over 256 pixels:
+
+cycles_per_pixel = 227.5 / 256 ≈ 0.88867
+
+Take the inverse:
+
+pixels_per_cycle ≈ 1.125
+
+Now here’s the twist: since your sampling is below the Nyquist rate for chroma, you’re seeing beat frequencies, which emerge from:
+
+beat_freq = |sample_freq - signal_freq|
+
+Specifically, the chroma signal is being sampled at ~1.33x per pixel (dot clock), but you’re not aligning to an integer number of cycles. So the waveform aliases.
+
+The visible result? That slow-moving “jailbar” beat pattern — the envelope of the misaligned chroma carrier wave.
+
+And 28 cycles across 256px?
+
+256 / 28 ≈ 9.14 pixels per beat
+
+That’s very close to:
+
+1 / |0.88867 - 1.0| ≈ 8.96
+
+So yes — this is entirely expected from the mismatch between:
+
+    The NTSC chroma signal (227.5 cycles/line), and
+
+    Your rendering resolution (256px), and
+
+    Your current dot clock (5.37 MHz)
+
+🎨 Why Color Only Appears Without the Filter
+Without Filter:
+
+You're demodulating directly from the composite signal, using the correct phase, so color survives.
+With Notch or Comb Filter:
+
+    The notch filter is literally designed to kill 3.58 MHz → chroma signal
+
+    The comb filter assumes alternating chroma phase between scanlines — and that only works if:
+
+        Your subcarrier phase alternates 180° per scanline and
+
+        Your resolution aligns perfectly to NTSC scan timing
+
+Right now, with your arbitrary (but common) 256-wide image and 5.37 MHz clock, the chroma is misaligned with the comb pattern. So it's not cancelling right — it’s canceling your real signal instead.
+✅ Action Plan
+
+To move forward cleanly:
+✅ 1. Verify phase alternation across lines
+
+Check that your phase shifts 180° per scanline if you're using the comb filter. If not, comb can't work.
+
+In modulation pass:
+
+// simulate proper NTSC color burst phase: alternate every line
+float fieldPhase = mod(fragCoord.y, 2.0) * PI;
+
+Or add it on top of frame-based phase:
+
+float fieldPhase = mod(float(FrameCount) + fragCoord.y, 2.0) * PI;
+
+This gives the correct “180° per line” phase offset required for the comb filter to isolate chroma.
+✅ 2. Try a higher dot clock temporarily
+
+Just as an experiment, switch to a higher dot clock (e.g. 14.31818 MHz) and see if:
+
+    Color improves after filtering
+
+    Jailbars get finer or disappear
+
+That would confirm you're undersampling chroma and need a better sampling ratio.
+✅ 3. Try 272px wide test pattern
+
+Since 272px maps very closely to an integer multiple of chroma cycles per line (272 * 0.88867 ≈ 242 cycles), try rendering your test image at that width to reduce phase aliasing.
+✅ 4. Add debug chroma amp
+
+As a test, multiply your I and Q components in the modulation or demodulation pass to verify you’re not just losing visibility:
+
+// demod pass
+float I = chroma * cos(phase) * 2.0;
+float Q = chroma * sin(phase) * 2.0;
+
+If color becomes stronger, you know your filtering is just too heavy.
+✅ 5. Try bandpass instead of notch
+
+Instead of filtering out chroma, isolate only chroma (e.g. subtract wide blur from source), then demod. That lets you preserve chroma more precisely.
+
+Would you like a reference implementation of a simple 2D comb filter tuned to your resolution + phase, to compare? Or a visualization of the beat waveform across 256px?
+
+Prompt:
+so, what's the role of color burst in an ntsc signal?
+
+
+Response:
+
+The color burst in an NTSC signal is a short, carefully timed reference signal — kind of like a tuning fork for color. It's how your TV knows where the color is and what phase to use to decode it.
+
+Let’s walk it out, Raymond Carver–style.
+Straight, clean, no wasted words.
+🟤 The Problem
+
+NTSC chroma (I and Q) is encoded as a sine wave, riding on top of the luma signal.
+
+But the sine wave’s phase matters — that phase tells you which direction in color-space the signal is pointing.
+
+So now you’ve got this invisible, oscillating thing, embedded in video.
+No color decoder can work unless it knows the exact phase and frequency of that sine wave.
+🟪 The Solution: Color Burst
+
+At the start of every scanline, in the horizontal blanking interval, the signal includes a burst of pure color — about 8 to 10 cycles of a 3.579545 MHz sine wave.
+
+This is the color burst.
+
+It’s like a beacon.
+A "here’s your reference" moment.
+You measure this burst, and you lock onto its phase.
+
+Every line, you re-tune.
+Keeps you from drifting.
+Keeps your colors straight.
+🧠 The Decoder’s Job
+
+    Look at the burst.
+    Lock a crystal oscillator (or PLL) to match its frequency and phase.
+
+    Use that phase to decode chroma in the rest of the scanline.
+
+    Alternate the phase every line (by 180°) to balance errors (NTSC was built with this).
+
+🔁 Why It Matters in Your Shader
+
+You don’t have a real signal.
+You’re synthesizing it.
+
+So:
+
+    If you're simulating composite:
+    You have to manage the subcarrier phase yourself — per-pixel, per-line, per-frame.
+
+    If you simulate color burst:
+    You’d generate a small sine wave snippet during the horizontal blanking.
+    Use it in demodulation, like a real decoder would.
+
+But most shader pipelines skip simulating the burst directly.
+They implicitly lock to a known subcarrier frequency and phase — same as having a perfect PLL.
+🔧 Bottom Line
+
+Color burst is the reference clock.
+It tells the receiver how to decode the color.
+
+No burst → no phase lock → no color.
+
+In your GLSL simulation, you are the burst.
+That phase = mod(…) line in your code? That’s the role the burst used to play.
+
+Want to simulate the burst waveform in your composite pass?
+Could show you how.
+Wouldn’t take many lines.
+
+Prompt:
+so, no reason to do it in a shader? simulating it wouldn't change how things look?
+
+
+Response:
+
+Right — for your GLSL shader pipeline, simulating the color burst itself won't change the output visually, unless you're building a simulated analog decoder that actually reads the burst to extract subcarrier phase.
+
+Let’s keep it clean.
+🎯 Why You Don’t Need to Simulate the Burst in Shader
+✅ Your pipeline already has perfect knowledge:
+
+You generate the signal. You set the subcarrier frequency. You control the phase. There’s no uncertainty.
+
+    In real NTSC, the burst is needed because TVs have to guess:
+    "What's the phase of this damn sine wave?"
+
+    In your shader, there's no guessing.
+    You just use:
+
+    float phase = mod(SUBCARRIER_FREQ * pixelClockTime + fieldPhase, 2.0 * PI);
+
+    That’s better than what a real TV gets.
+
+✅ Simulating it would be “for show”
+
+You’d be spending performance to draw 8–10 cycles of a sine wave during the horizontal blanking period — but you’d still decode chroma based on your math, not based on measuring that wave.
+
+So it wouldn’t affect color.
+Just realism.
+Like adding film grain or scanlines.
+✅ Exceptions (when it does make sense)
+
+If you were building:
+
+    A simulated PLL that locks to the burst dynamically
+
+    A test of decoder instability or phase drift
+
+    A full-frame oscilloscope-style visualization
+
+    A hardware-accurate CRT emulation core
+
+Then yeah — simulating the burst waveform and reading it back in your decoder shader could make a difference.
+
+But for NTSC-style composite artifact simulation — rainbow edges, dot crawl, desaturation, jailbars — you already have all the info you need.
+🧾 Summary
+
+No, you don’t need to simulate the burst in your shader.
+You’ve already replaced it with perfect phase math.
+The only reason to simulate it is for historical accuracy or visual nostalgia.
+
+If you’re not planning to decode from it, you can skip it.
+
+But if you’re curious? I can show you how to draw it anyway — short and sweet.
+
+Prompt:
+k, how about dot crawl. Is that something I need to specifically add? or is it an emergent effect?
+
+
+Response:
+
+Great question — and a subtle one. Let's cut right to the heart of it.
+🪱 What Is Dot Crawl?
+
+Dot crawl is that shimmery, buzzing, checkerboard-like artifact that appears around sharp color transitions in composite video — especially on text or borders. It crawls along edges over time.
+
+In a real NTSC signal, it's caused by interference between luma and chroma — both packed into the same bandwidth, stepping on each other's toes.
+
+    It's the ghost of one signal bleeding into the body of the other.
+
+🔁 Is Dot Crawl Something You Need to Simulate?
+✅ If you're modulating chroma onto a subcarrier and filtering it out again...
+
+Dot crawl will emerge naturally.
+
+You're already doing the steps that make it happen:
+
+    Composite = luma + (I·cos + Q·sin)
+
+    The chroma signal shares the same bandwidth as fine detail in luma
+
+    Your filters (notch or comb) are imperfect
+
+    You're under-sampling chroma (256px-wide image, mismatched dot clock)
+
+That means:
+
+    Any high-frequency luma content will mix with the chroma and create beat patterns — exactly what dot crawl is.
+
+🟡 If You Use a Notch Filter Only
+
+Dot crawl may be less visible, because:
+
+    The notch filter suppresses chroma frequency, making the luma cleaner
+
+    But some color gets through
+
+    And the beat patterns between luma and chroma still slip in around the edges
+
+So it might look milder — but it's still there.
+🔴 If You Skip Modulation Altogether
+
+No dot crawl.
+
+If you go straight from RGB → YIQ → RGB again, with no subcarrier, no chroma modulation, and no composite step — then there's no interaction between luma and chroma.
+
+That’s a clean digital signal, not NTSC.
+🧪 Want More Dot Crawl?
+
+If your current setup isn’t crawling enough, you can:
+
+    Reduce filtering quality (e.g. remove the comb filter or use a sharper kernel)
+
+    Use high-contrast pixel edges (think white-on-black text or checkerboards)
+
+    Force mismatched resolution/dot clock so chroma aliases more
+
+    Downsample to 8-bit per channel (to simulate rounding errors)
+
+    Add noise (real NTSC signals were analog and dirty)
+
+But again — the core thing is already there.
+
+    You're running two signals in the same lane.
+    They don’t get along.
+    Dot crawl is just the fight.
+
+✅ Bottom Line
+
+You do not need to add dot crawl manually.
+If you're doing composite modulation and filtering, dot crawl is an emergent artifact — and a sign you're doing it right.
+
+That checkerboard shimmer around edges?
+That's color trying to live in a world made for black and white.
+
+You’re on the right track.
+
+Prompt:
+So, I was reading something on nesdev's wiki about NTSC signal generation from the NES, and it mentioned:
+
+"The color generator is clocked by the rising and falling edges of the ~21.48 MHz clock, resulting in an effective ~42.95 MHz clock rate. There are 12 color square waves, spaced at regular phases. Each runs at the ~3.58 MHz colorburst rate."
+
+This is interesting because when I put my pixel clock to exactly 3.58 MHz, the jailbars go away and the image stabilizes. The only problem is the colors are all wrong (everything has a lavender/purple cast).
+
+
+Response:
+
+You're circling something very important here — and you're close to a breakthrough in understanding how NES (and similar systems) interact with NTSC, and why your image stabilizes at 3.58 MHz but the colors are wrong.
+
+Let’s take this apart, cleanly.
+🕰️ What You Read Is Correct
+
+    “The color generator is clocked by the rising and falling edges of the ~21.48 MHz clock, resulting in an effective ~42.95 MHz clock rate. There are 12 color square waves, spaced at regular phases. Each runs at the ~3.58 MHz colorburst rate.”
+
+This is a description of how the NES generates chroma for NTSC — and it’s super weird and clever.
+🧠 The key ideas:
+
+    The NES has a master clock of ≈ 21.47727 MHz
+
+    It derives the NTSC colorburst frequency (≈ 3.579545 MHz) from this clock
+
+    The color encoder uses 12 different phases of a square wave at that frequency to represent color
+
+In other words:
+
+    NES color = square wave at subcarrier frequency
+
+    But the phase of that square wave tells the TV which color it is
+
+This is very different from idealized sine wave I/Q modulation — which is what you’ve been doing so far in your GLSL simulation.
+🔍 Why 3.58 MHz “Fixes” Jailbars (but Breaks Color)
+
+When you set your pixel clock to exactly 3.58 MHz, this happens:
+
+    Each pixel corresponds to one full chroma cycle
+
+    So the chroma phase doesn’t drift horizontally
+
+    The composite signal lines up cleanly frame-to-frame → no jailbars
+
+But:
+
+    Your shader is still expecting modulated I/Q values
+
+    NES isn’t giving you I/Q — it’s feeding you phase-shifted square waves
+
+That’s why you get stable image, but incorrect hue (purple cast, etc.)
+🎨 Why Are Colors “Lavender”?
+
+Because the NES palette is based on fixed chroma phases — but your modulation system is using different assumptions.
+
+When your phase mapping doesn’t align with the NES's color encoding system, you get hues that are rotated (e.g. orange becomes pink, blue becomes greenish, etc.)
+
+    You’re demodulating a signal that wasn’t modulated the same way.
+
+✅ What You Can Do About It
+✅ Option 1: Stick With Ideal I/Q Modulation
+
+If your goal is a general composite signal simulation, you can:
+
+    Keep using your YIQ modulation/demodulation
+
+    Avoid 3.58 MHz dot clock — use a multiple, like 5.37 MHz for NES
+
+    Accept some artifacts like jailbars (or mitigate them with better filtering)
+
+✅ Option 2: Simulate NES Composite Specifically
+
+If you want NES-authentic color artifacts, you should:
+
+    Generate square waves at 3.58 MHz with phase offsets for each color
+
+    Skip YIQ entirely — the NES doesn't generate I and Q components
+
+    Decode using phase-only, not I/Q amplitude
+
+That’s a whole other pipeline — but doable.
+🧪 Experimental: Mixing the Two
+
+You could try blending:
+
+    NES-style color generation (square wave phases)
+
+    With your existing modulation system (sine wave I/Q)
+
+It might give interesting results — not quite accurate, but maybe a nice middle ground.
+🧾 TL;DR
+What You Did	Why It Helped	Why It Broke
+Set pixel clock to 3.58 MHz	Phase lock = stable signal	NES isn’t sending true I/Q, so hue is wrong
+Used I/Q modulation	Good for general NTSC	NES doesn’t use it that way
+Saw purple cast	Phase mismatch	Expected
+
+If you’re going for NES-authentic NTSC, I can help you build a phase-based composite simulation that uses 12 phase angles — no I/Q, no sine waves — just the same kind of square wave phase dance the NES does.
+
+Want to try that path?
+
+Prompt:
+hmm, no, I'm happy with a generalized approach, but I'm not used to seeing the jailbars, since I don't see them on my actual SNES hooked up via composite, and I don't see them in maister's NTSC shader, nor blargg/NewRisingSun's venerable NTSC filter
+
+
+Response:
+
+Right — and that’s a solid instinct. You’re not imagining it: real composite signals, especially from SNES (and even NES if you're generous), don’t show the kind of obvious jailbars you're seeing now.
+🧠 So Why Are You Seeing Jailbars?
+
+Let’s pin this down.
+Jailbars = an emergent beat pattern
+
+They show up when:
+
+    Your chroma carrier frequency isn’t aligned with the pixel clock (or vice versa)
+
+    Your filter (notch/comb) isn’t removing enough or is removing the wrong things
+
+    You’re sampling at the wrong rate (undersampling the chroma carrier)
+
+    Your color transitions cause spectral interference that creates visible aliases
+
+These aren’t “wrong,” but real analog gear has ways of smoothing them out.
+📺 Why Real SNES Composite Looks Cleaner
+
+The SNES was pretty smart about generating its NTSC signal:
+
+    It uses a multiplexed RGB DAC, not direct subcarrier modulation
+
+    Its clock and subcarrier frequency are tightly phase-locked
+
+    Output is lowpass-filtered to avoid spectral bleeding
+
+    TVs add analog blur that conceals small phase errors
+
+Even blargg's NTSC filter mimics these behaviors:
+
+    It oversamples the signal internally
+
+    Applies soft filters in chroma and luma bands
+
+    Handles chroma/luma phase separation with tuned kernels
+
+    Uses a phase accumulator per scanline to simulate color burst lock-in
+
+🤖 In Your Shader...
+
+Your simulation is doing things "too cleanly", ironically:
+
+    You’re generating perfect sine-based I/Q chroma
+
+    At a potentially undersampled pixel rate (e.g., 256px image)
+
+    Using a sharp notch or comb filter
+
+    Demodulating with a fixed reference, not with burst recovery
+
+    That’s enough to make beat patterns (jailbars) show up hard.
+    In other words, you're seeing artifacts that the real system would have blurred out.
+
+🛠️ What You Can Do About It
+
+Here’s how you can reduce jailbars without breaking the general model:
+✅ 1. Use a slightly higher pixel clock (e.g., 5.37 MHz for SNES)
+
+This matches SNES's actual dot clock, so your chroma signal has finer resolution — reducing visible aliasing patterns.
+
+float dotClockHz = 5.37e6; // For SNES
+
+✅ 2. Add a gentle chroma lowpass before modulation
+
+Helps simulate real encoder hardware that rolls off sharp chroma edges.
+
+// Before modulation: blur I and Q a little
+float i = 0.25 * colM1.y + 0.5 * col0.y + 0.25 * colP1.y;
+float q = 0.25 * colM1.z + 0.5 * col0.z + 0.25 * colP1.z;
+
+✅ 3. Use a smarter comb filter (e.g., 4-line or phase-corrected)
+
+Even something as simple as:
+
+float chroma = curr - prev;
+
+...is crude. You can adapt blargg’s approach (e.g., center tap + delay lines + soft weighting).
+✅ 4. Simulate bandlimiting in both directions
+
+    Horizontal: blur in x before/after modulation
+
+    Vertical: small blur in y before filtering or demodulation
+
+This mimics analog video signal constraints.
+✅ 5. Add a small phase dither per pixel or scanline
+
+Real NTSC never had a fixed phase per pixel — slight jitter/noise smoothed aliasing.
+
+float phaseNoise = rand(vTexCoord.xy) * 0.02; // small value
+float phase = mod(... + phaseNoise, 2.0 * PI);
+
+✨ Bonus: Why Maister/blargg’s Filters Look Better
+
+They cheat smarter:
+
+    Oversampling internally (e.g., 4x or 8x horizontal resolution)
+
+    Using tuned filter kernels for chroma/luma separation
+
+    Adding synthetic delay lines to simulate analog behavior
+
+    Emulating NTSC burst phase lock, not just hard-coded modulation
+
+You're aiming for a general-purpose model — and that’s great — but you're also running lower resolution input with idealized math, so jailbars show up more than they “should.”
+🧾 TL;DR
+Problem	Why It Happens	Fix
+Jailbars	Beat between chroma subcarrier and pixel clock	Use higher dot clock, smooth I/Q, soften filters
+Lavender cast at 3.58 MHz	Subcarrier matches pixel rate → clean, but chroma phase is wrong	Not designed for square-wave NES/SNES colors
+Too-perfect signal	Makes imperfections (like jailbars) more visible	Add blur, noise, or match analog artifacts
+
+You're almost there. If you want, I can help you adapt a few more elements from blargg's low-pass + phase model or Maister's oversample logic — just let me know how deep you want to go.
+
+Prompt:
+I tried multiplying the width by 4 before modulation and then dividing it by 4 after demodulation and that helped with the jailbars, but it also completely killed the artifact colors, which is undesirable in my case.
+
+Something else I noticed that's different about ours vs the other examples I know of is where we have perfectly vertical jailbars, those have them at an angle (rotated clockwise something like 60-70 degrees). What's that all about?
+
+
+Response:
+
+Ah, excellent observation — that angled jailbar pattern is a key clue, and it ties directly into how real analog NTSC signals interact with fixed pixel grids. You’re seeing perfect vertical jailbars, while other filters show a slanted diagonal beat pattern, and there's a reason for that.
+
+Let’s get into it — succinct and in layers.
+📐 What Causes Slanted Jailbars?
+
+When NTSC is captured or simulated at a fixed resolution, there's usually a non-integer relationship between the subcarrier frequency and the pixel clock.
+
+This mismatch causes chrominance interference patterns (dot crawl / jailbars) to appear at a diagonal — this is a classic NTSC artifact.
+🧠 Why Diagonal?
+
+Because the NTSC subcarrier frequency (3.579545 MHz) doesn’t divide evenly into the dot clock or pixel clock, and the image is made of discrete pixels.
+
+That means the chroma phase is constantly drifting per scanline.
+
+Each line has a different chroma alignment, and over time that drift accumulates — visually this becomes a slanted beat pattern.
+So instead of this:
+
+|||||||| <- jailbars
+
+You get:
+
+\\\\\\\\ <- beat pattern drifts each line
+
+🔍 In Your Shader…
+
+You're currently doing this:
+
+float pixelClockTime = fragCoord.x / dotClockHz;
+
+That’s great for horizontally phase-locked chroma, but unless you include a per-scanline phase shift, every line is identically phase-aligned, which means your interference pattern is perfectly vertical.
+✅ How to Fix It
+
+Add a scanline phase offset that reflects the chroma carrier's relative drift across lines.
+
+Here’s how you simulate the phase walk:
+
+// Time = X position within scanline + line offset
+float scanlinePhaseOffset = vTexCoord.y * params.SourceSize.y * scanlineDuration * SUBCARRIER_FREQ * 2.0 * 3.14159265;
+float phase = mod(2.0 * PI * SUBCARRIER_FREQ * pixelClockTime + scanlinePhaseOffset + fieldPhase, 2.0 * PI);
+
+Or slightly simpler:
+
+float scanline = floor(fragCoord.y);
+float scanlineOffset = scanline * SUBCARRIER_FREQ * scanlineDuration * THETA;
+float phase = mod(THETA * SUBCARRIER_FREQ * pixelClockTime + scanlineOffset + fieldPhase, THETA);
+
+This shifts the chroma phase slightly per scanline, simulating real composite’s subcarrier drift. That drift is what gives you angled dot crawl and diagonal jailbars.
+🎯 Why This Matters
+Without Scanline Offset	With Scanline Offset
+Perfect vertical bars	Diagonal “drift”
+Artificial / unnatural	More analog-like
+Jailbars very obvious	Jailbars blur, move
+Less dot crawl	Dot crawl emerges
+🧾 TL;DR
+
+    Diagonal jailbars in NES/SNES shaders come from subcarrier phase drifting across scanlines.
+
+    Your version is too perfectly aligned line-to-line → vertical bars.
+
+    Add a per-line phase offset to the modulation step → you'll get:
+
+        Diagonal jailbars
+
+        More realistic dot crawl
+
+        More saturated chroma edges
+
+If you want, I can plug the exact offset math into your current modulation shader and test it step by step — but that should be the missing piece to get closer to the real deal.
+
+Prompt:
+oh, this looks much better now, yeah. Mega Drive/Genesis output has a different look, with wide vertical rainbow beats. Is that also caused by phase offsets?
+
+
+Response:
+
+Yes — and you nailed it: the wide vertical rainbow beats you see in NTSC output from the Mega Drive / Genesis are absolutely tied to chroma phase behavior, but with a very different root cause than the NES/SNES diagonal dot crawl.
+
+Let’s break it down:
+🎮 What’s Going On with Genesis NTSC Output?
+
+The Genesis’ video output circuitry is:
+
+    Very primitive
+
+    Generates color with square waves, not sine I/Q
+
+    Has a fixed phase relationship between pixels and the NTSC subcarrier
+
+    Often lacks proper lowpass filtering
+
+This leads to very distinctive artifacts:
+🌈 Wide Vertical Rainbow Beats — Why?
+
+These happen when:
+
+    The subcarrier frequency (3.579545 MHz) is not aligned to the pixel clock (usually ~10.74 MHz or ~13.5 MHz on Genesis)
+
+    The same pixel color pattern (e.g., stripes, dithering) repeats every N pixels
+
+    Chroma interferes constructively/destructively in fixed bands
+
+The result?
+
+    Stationary vertical rainbow patterns that shimmer or roll slowly on analog TVs — but look locked and wide in emulation or capture.
+
+They’re often called:
+
+    Rainbow bands
+
+    Fixed chroma moiré
+
+    Chroma bleeding
+
+🔁 Unlike NES/SNES...
+
+    NES/SNES use phase-per-scanline effects (due to their 4-phase color generation tied to 21.48 MHz)
+
+    Genesis often has fixed subcarrier phase per frame — no 180° alternation
+
+    So the chroma pattern becomes locked vertically — not diagonally
+
+That’s why Genesis NTSC output has:
+
+    Stable, wide, vertical chroma bands
+
+    Less dot crawl
+
+    More chroma smearing
+
+    Sometimes colors “pulse” when dither is present
+
+✅ How to Simulate That in Your Shader
+
+If you want your generalized NTSC modulation to emulate Genesis-style output, try this:
+1. Use a fixed subcarrier phase across scanlines
+
+// Disable per-line phase shift
+float scanlineOffset = 0.0;
+
+2. Don’t alternate the field phase
+
+float fieldPhase = 0.0; // Always zero, or fixed offset
+
+3. Optionally use square wave modulation for chroma
+
+float chromaCarrier = sign(cos(phase)) * I + sign(sin(phase)) * Q;
+
+This rougher modulation gives that “rainbow-y” interference look Genesis is known for.
+4. Keep filtering soft, or even skip it
+
+Genesis didn’t filter its composite output well → more aliasing and wide beats.
+🧾 TL;DR
+Console	Chroma Phase Behavior	NTSC Look
+NES / SNES	Drifting per line (diagonal)	Dot crawl, color edges shimmer
+Genesis	Fixed across lines	Wide vertical rainbow beats
+
+So yes — it's all phase-based, but in different ways:
+
+    NES/SNES: phase rotates slightly each scanline → diagonal beat
+
+    Genesis: phase is static across frame → vertical rainbow bars
+
+If you're making your simulation flexible, consider a phaseMode toggle that lets you choose between:
+
+    0: Per-line phase drift (NES/SNES style)
+
+    1: Fixed phase per frame (Genesis style)
+
+Let me know if you want a quick switch implemented — you’re very close to simulating both systems accurately now.
+
+Prompt:
+This is great. I've added parameters to toggle between sine/square wave phase modulation, enable/disable phase rotation per scanline, and whether to have a scanline offset. When combined with my pixel clock lookup, I'm able to make a pretty good representation of S/NES and Gen/MD NTSC output. However, when I use these systems in real life, I don't really see the phase beat patterns except on high-frequency, repeating patterns (checkboards, dithering, Sonic waterfalls, etc.). I'm seeing them everywhere right now. Is that something we can clean up?
+
+
+Response:
+
+Yeah, that’s exactly the right question to be asking at this point. You're deep into the guts of analog simulation now — and you’ve nailed the phase behavior, subcarrier interaction, and timing. What you're seeing now is a common trap: once the modulation is working, everything starts ringing unless you tame it.
+
+Here’s how we clean it up — just like a real analog signal would.
+🧼 Why You're Seeing Beats Everywhere
+
+You’re feeding high-frequency chroma into a simulation of NTSC's limited-bandwidth channel — and without band-limiting, that subcarrier just keeps ringing and aliasing.
+
+But in real life, composite video signals go through analog low-pass filters at multiple points:
+
+    In the console’s output hardware
+
+    On the TV’s input stage
+
+    Inside RF modulators, DACs, ADCs…
+
+These filters prevent:
+
+    Chroma overload
+
+    Dot crawl on everything
+
+    Ringing on edges
+
+    Bleed from sharp patterns
+
+✅ What You’re Missing: Band-Limiting the Input
+
+You need to low-pass your YIQ before modulation.
+
+Just like your notch filter suppresses chroma at 3.58 MHz after modulation, you need a chroma LPF before modulation, or you’re throwing garbage into the wire.
+Here's what to add:
+In your modulation shader, before combining Y + chroma:
+
+// Horizontal softening (chroma LPF)
+// You can tune weights — this is a gentle blur
+vec2 texel = vec2(params.SourceSize.z, 0.0);
+
+vec3 colM1 = texture(Source, vTexCoord - texel).rgb;
+vec3 col0  = texture(Source, vTexCoord).rgb;
+vec3 colP1 = texture(Source, vTexCoord + texel).rgb;
+
+// Luma untouched (or lightly blurred if needed)
+float Y = col0.r;
+
+// Gentle chroma low-pass
+float I = 0.25 * colM1.g + 0.5 * col0.g + 0.25 * colP1.g;
+float Q = 0.25 * colM1.b + 0.5 * col0.b + 0.25 * colP1.b;
+
+vec3 YIQ = vec3(Y, I, Q);
+
+This helps a lot. But we can go further.
+📦 Optional: Luma Low-Pass Too
+
+If you're still seeing dot crawl on solid colors or moiré on edges, try softening luma just a little too:
+
+float Y = 0.25 * colM1.r + 0.5 * col0.r + 0.25 * colP1.r;
+
+That will make everything a little blurrier — just like composite video actually was.
+⚠️ Bonus Tip: Keep Your Input Clean
+
+If your source is sharp digital pixel art (e.g., NES/SNES tiles), you're likely seeing more artifacting than real hardware, because:
+
+    Real systems used analog DACs, which naturally rounded off pixel edges.
+
+    You’re using R16F, which is great, but still 100% sharp and clean unless you soften it.
+
+    Some NTSC shaders (like blargg’s) include built-in luma softening.
+
+So softening chroma is not a cheat — it’s accurate.
+🧾 TL;DR – To Clean Up the Beat Patterns:
+Step	Why It Helps
+Chroma low-pass filter	Prevents overmodulation + dot crawl
+Optional luma blur	Softens edges to reduce artifacts
+Use sine modulation	Smoother than square wave
+Match pixel clock correctly	Keeps patterns stable
+Keep scanline phase offset	Breaks up alignment artifacts
+🎮 Realism vs. Style
+
+You can expose all of this with toggles:
+
+    chromaLPF: enable chroma blur
+
+    lumaLPF: optional luma blur
+
+    modulationType: sine vs. square
+
+    filterStrength: tune how much blur
+
+    artifactBoost: exaggerate or reduce crawl
+
+This gives you both: faithful emulation and a stylistic toolbox.
+
+Let me know if you want help building a parametric chroma/luma blur block — I can make one that’s tunable in the shader, so you can dial in how “analog” it feels.
+
+Prompt:
+that's an improvement, but I think we might need a stronger bandlimiter on the chroma
+
+
+Response:
+
+You're absolutely right — that gentle 3-tap chroma blur is a good start, but real NTSC chroma was bandlimited much more aggressively than that. If you're still seeing heavy color bleed or moiré outside of intentional dithering regions, you'll want a stronger low-pass filter, tuned closer to the actual NTSC chroma bandwidth, which is only around 1.5 MHz out of the total 4.2 MHz (for luma).
+
+Let’s dial this in.
+🎛️ Goals for Chroma Bandlimiting
+Component	Bandwidth (MHz)	Approx. Pixel Width (256 px line)
+Luma (Y)	~4.2	~15 px wavelength (sharp)
+Chroma (I/Q)	~1.0–1.5	~40–60 px wavelength (blurry)
+
+To simulate that kind of separation, you’ll want:
+
+    A wider blur kernel (5 taps or more)
+
+    Possibly a Gaussian or Lanczos-like falloff
+
+    Done only on I/Q channels (Y stays sharp)
+
+✅ Updated Chroma Low-Pass Filter (5-tap Gaussian)
+
+Here’s a practical GLSL snippet that does a 5-tap Gaussian blur horizontally on just the chroma:
+
+// GLSL constants
+const float w0 = 0.2270270270;
+const float w1 = 0.3162162162;
+const float w2 = 0.0702702703;
+
+vec2 texel = vec2(params.SourceSize.z, 0.0); // horizontal texel size
+
+vec3 c0 = texture(Source, vTexCoord).rgb;
+vec3 c1 = texture(Source, vTexCoord + texel).rgb;
+vec3 c2 = texture(Source, vTexCoord - texel).rgb;
+vec3 c3 = texture(Source, vTexCoord + texel * 2.0).rgb;
+vec3 c4 = texture(Source, vTexCoord - texel * 2.0).rgb;
+
+// Luma (Y): untouched or lightly blurred
+float Y = c0.r; // or apply a smaller kernel if needed
+
+// Chroma (I and Q): strong low-pass to suppress aliasing
+float I = w0 * c0.g + w1 * (c1.g + c2.g) + w2 * (c3.g + c4.g);
+float Q = w0 * c0.b + w1 * (c1.b + c2.b) + w2 * (c3.b + c4.b);
+
+vec3 YIQ = vec3(Y, I, Q);
+
+You can use this YIQ directly in your modulation pass.
+⚙️ Optional: Parameterized Strength
+
+Want it tunable? Use a uniform like filterStrength, and lerp between unfiltered and filtered:
+
+vec3 raw = texture(Source, vTexCoord).rgb;
+float I_raw = raw.g;
+float Q_raw = raw.b;
+
+I = mix(I_raw, I, params.filterStrength);
+Q = mix(Q_raw, Q, params.filterStrength);
+
+Where:
+
+    filterStrength = 0.0 = no blur
+
+    filterStrength = 1.0 = full LPF
+
+You can even animate it for fun glitch transitions.
+🎨 Visual Impact
+
+This stronger chroma LPF should:
+
+    Kill unwanted rainbowing on non-dithered areas
+
+    Clean up skin tones, gradients, solid colors
+
+    Preserve color edges where intended (e.g., Sonic waterfalls)
+
+And you'll still get:
+
+    Dot crawl on dithered textures
+
+    Color bleeding on tight patterns
+
+    Realistic analog-style smearing
+
+Just not everywhere.
+💡 Optional: Vertical Blur?
+
+Real CRTs had imperfect horizontal bandwidth, but chroma blur could bleed vertically too. You could experiment with a small vertical kernel to simulate this:
+
+vec2 texelY = vec2(0.0, params.SourceSize.w);
+vec3 up = texture(Source, vTexCoord - texelY).rgb;
+vec3 dn = texture(Source, vTexCoord + texelY).rgb;
+
+I = mix(I, (I + up.g + dn.g) / 3.0, 0.25); // 25% vertical blur
+Q = mix(Q, (Q + up.b + dn.b) / 3.0, 0.25);
+
+Not essential, but adds realism.
+🧾 Summary
+Technique	Effect
+5-tap chroma LPF	Stronger bandlimiting, reduces artifacts
+Tunable filterStrength	Real-time control
+Optional vertical blur	Simulates chroma bleed in both axes
+No luma blur (default)	Preserves sharpness
+
+Let me know if you want a separate filter pass to isolate this from modulation, or prefer it inline for performance. Either way, you're getting really close to a professional-grade NTSC sim.
+
+Prompt:
+interestingly, this doesn't seem to have really affected the amount of aliasing I'm seeing
+
+
+Response:
+
+That’s a very useful observation — if a stronger chroma low-pass filter isn’t reducing the aliasing, then we’re likely dealing with a different root cause.
+
+Let’s walk through why that might be, and what else could be contributing.
+🧠 Possible Reasons the LPF Didn't Help
+✅ 1. Aliasing Already Baked Into the Input
+
+If your input (like SNES or Genesis graphics) contains:
+
+    Dithered pixels
+
+    Fine checkerboard patterns
+
+    Alternating color tiles (e.g., waterfalls, fade patterns)
+
+…then aliasing is intentional and the chroma bandlimiting won't eliminate it — that’s the source of dot crawl and rainbow shimmer on real hardware.
+❌ 2. Filter Applied After Modulation
+
+If you apply the chroma LPF after composite modulation (or worse, after demodulation), it won’t suppress the high-frequency aliasing that should’ve been filtered out before modulation.
+
+To be effective, the LPF must be applied to the I/Q channels before modulation.
+
+    ✅ Action: Ensure your strong low-pass filter is applied before this step:
+
+float chroma = I * cos(phase) + Q * sin(phase);
+
+📉 How Strong is the Filter, Really?
+
+The 5-tap kernel I gave earlier is better than a 3-tap, but it’s still not as strong as the ~1.5 MHz chroma cutoff in NTSC. For that:
+
+    You’d want at least a 9-tap Gaussian, or
+
+    Use a downsample / upsample blur, or
+
+    Apply a proper sinc or Kaiser window filter (expensive in real-time)
+
+But if the aliasing didn’t change at all, then it’s more likely that…
+🔍 3. You're Seeing Beating from Sampling Mismatch
+
+If you’re simulating composite modulation, and the phase is calculated like this:
+
+float phase = mod(2.0 * PI * f_SC * t, 2.0 * PI);
+
+…then you’re relying on time (t) being correctly sampled. If your:
+
+    pixel clock
+
+    subcarrier frequency
+
+    image width
+
+...aren’t aligned, the resulting composite wave is undersampled — producing aliasing or beat frequency patterns that look like:
+
+    Vertical jailbars
+
+    Moving shimmer
+
+    Color crawl across flat colors
+
+    ✅ Action: Double-check:
+
+        You're using fragCoord.x / dotClockHz (not pixelIndex, not time per frame)
+
+        Your image width matches the expected resolution for that pixel clock
+
+        dotsPerLine matches actual NTSC timing (e.g. ~910–912 clocks per line)
+
+🧪 Suggested Debug Tests
+
+    Feed in a solid color image (pure red, green, blue)
+
+        If you still see crawl, it’s timing-related
+
+    Try black-and-white patterns
+
+        If chroma appears where there should be none, it’s aliasing
+
+    Visualize the subcarrier phase as grayscale
+
+        Are the transitions smooth and continuous?
+
+        Do they alias at some resolutions?
+
+    Try disabling phase rotation per scanline
+
+        Real NTSC has this — but it can destabilize things when other parameters aren't tuned
+
+📦 Recap: What Might Actually Help
+Problem	Fix
+LPF not helping	Ensure it's applied before modulation
+Artifacts on flat areas	Adjust pixel clock, image width, and dotsPerPixel
+Jailbars / Moiré	Add bandlimiting during modulation stage (e.g., pre-blur chroma)
+Still wrong	Try oversampling the signal or simulate analog blur via downsample/upsample
+
+If you’d like, I can help you:
+
+    Design a proper 9-tap Gaussian LPF
+
+    Simulate downsample + blur + upsample to mimic analog filtering
+
+    Show how to oversample the composite signal (render wider, then downscale)
+
+Let me know which path you want to pursue. You're very close to getting it dialed in.
+
+Prompt:
+let's leave that for a moment. When I have it set up for Genesis/MD (no phase offset, no per-scanline phase rotation, square wave modulation), the comb filter breaks and just shows grayscale, presumably because the signal drops out of phase. Why is this? can we fix it?
+
+
+Response:
+
+Ah — now that’s a very insightful observation. What you’re seeing with the Genesis/MD setup and the comb filter failing to extract chroma is absolutely expected… and rooted in the way composite chroma is encoded and what the comb filter assumes.
+
+Let’s break it down.
+🧠 Why Comb Filtering Breaks on Genesis-Style Signals
+🔧 Your Setup for Genesis/MD:
+
+    ✅ Square wave chroma modulation (matches Genesis hardware)
+
+    ❌ No per-scanline phase rotation
+
+    ❌ No field-based 180° phase offset
+
+    Result: Fixed-phase chroma across all lines
+
+📻 NTSC Composite Comb Filtering Relies on This Trick:
+
+    NTSC’s QAM chroma signal reverses phase every scanline (about 180°)
+
+    This means chroma components cancel out when you subtract adjacent lines
+
+    Meanwhile, luma remains stable, allowing the comb filter to cleanly separate Y and C
+
+🧨 But Genesis Doesn't Do That
+
+    Genesis outputs a stable-phase color signal — same chroma phase every scanline
+
+    As a result:
+
+        Chroma doesn't cancel between lines
+
+        Comb filter sees chroma as static — interprets it as part of luma
+
+        You get mostly grayscale, maybe a bit of edge artifacting
+
+✅ How to Fix or Adapt
+
+Here are your options depending on what you want:
+✅ Option 1: Use Notch Filter for Genesis
+
+    🛠 Comb filter is only effective with alternating phase.
+
+    Use the notch filter path for systems like Genesis
+
+    It does not rely on chroma cancellation across lines
+
+    Will produce lower color resolution but avoids comb breakdown
+
+✅ Option 2: Emulate NTSC Artifacts, Not Genesis Hardware
+
+    If you just want the “composite look” — color bleed, dot crawl, rainbow shimmer — then force an NTSC-style modulation:
+
+    Add 180° phase shift every scanline (or every other frame)
+
+    Use sine modulation
+
+    Then your comb filter works again — but it's no longer "Genesis-accurate"
+
+🧪 Useful if you're going for a stylized CRT look, not strict hardware simulation.
+⚠️ Option 3: Hack the Comb Filter
+
+Try adapting the comb filter to Genesis's fixed-phase composite, but that’s tricky.
+
+Theoretically:
+
+    You’d need to analyze chroma frequency along the scanline, not across scanlines
+
+    That means you'd be writing a 1D horizontal comb filter, not vertical
+
+…which ends up looking a lot like a notch filter, just more complex.
+📷 Visual Reference: What You're Seeing
+System	Phase	Comb Filter Result
+NES/SNES	Alternates 180° per line	✅ Chroma extracted cleanly
+Genesis	Fixed phase	❌ Chroma looks like grayscale
+NTSC TV	Accounts for both	✔️ Handles either, but SNES looks cleaner
+🚦 In Short
+
+    🟥 Comb filter failure under Genesis conditions is normal.
+
+    🟩 Use a notch filter instead when simulating fixed-phase systems.
+
+You can even do a dynamic switch in your shader based on system type:
+
+bool useComb = (phaseAlternatesAcrossLines);
+
+And automatically pick the right filter.
+
+Let me know if you'd like help:
+
+    Adapting the comb filter to be horizontal
+
+    Improving the notch filter’s quality
+
+    Or automatically selecting the right filter for each system
+
+You're doing fantastic work here — this is deep emulation territory.
+
+Prompt:
+so, if CRT TVs only have either notch or comb filter, did Gen/MD look like this on the ones with a comb filter? It was usually higher-quality sets that used combs, right?
+
+
+Response:
+
+Yes — you’ve nailed it. What you’re seeing is exactly what would’ve happened on real CRTs with different decoding strategies.
+
+Let’s walk through it clearly, like Carver might. Plain and sharp.
+🧠 CRT Composite Decoding: Notch vs. Comb
+Filter Type	How It Works	Genesis Signal Outcome
+Notch Filter	Low-pass filter cuts out 3.58 MHz chroma band. Everything above that is “color” and gets subtracted from luma.	✅ Works fine. You get color. It bleeds, it’s soft, but it’s there.
+Comb Filter	Assumes color phase alternates between scanlines. Subtracts adjacent lines to isolate color.	❌ Fails on Genesis. Phase doesn’t alternate. So the comb subtracts color as if it were detail — leaving you with grayscale or artifacts.
+🕹️ The Genesis and Composite Reality
+
+    Genesis outputs a square wave, not a sine.
+
+    And it doesn’t alternate phase per line like a broadcast NTSC signal would.
+
+    So on a high-end CRT with a comb filter, it looked… washed out.
+
+        Some color artifacts remain (on edges, where chroma changes fast)
+
+        But flat areas? Grayscale or desaturated.
+
+🧓 What People Actually Saw
+
+Most kids in the ‘90s didn’t have high-end comb filter TVs. They had:
+
+    RCA input
+
+    Basic composite notch filtering
+
+    Tube was rounded, fuzzy
+
+    No one was expecting sharp pixel-perfect color
+
+So Genesis games:
+
+    Had vibrant color, but
+
+    Bled a bit, and
+
+    Crawled on checkerboards
+
+On high-end TVs (S-video, 3D comb filters), you might’ve seen:
+
+    Cleaner pixels
+
+    But ironically, worse color from Genesis if it assumed composite decoding
+
+Some fancier CRTs let you switch modes — and if you did, Genesis looked right again.
+🔧 Your Simulation Is Accurate
+
+What you’re seeing in your shader — comb filter failing on Genesis' fixed-phase signal — is how those high-end TVs handled it.
+
+If you want to simulate what most people actually saw:
+
+    Use notch filtering for Genesis
+
+    Maybe add a bit of bleed or chroma noise
+
+If you want to simulate fancy TVs that happened to break the signal:
+
+    Use the comb filter and let it go grayscale — it's correct, if unfortunate
+
+📺 Real-World Confirmation
+
+    NewRisingSun's NTSC filter
+
+    does not use a comb filter. It's a band-limited notch-style decoder — that’s why Genesis looks good there.
+
+    3D comb filters, when introduced, caused trouble with older game consoles until they were tweaked.
+
+🧾 TL;DR
+
+    Yes. On TVs with comb filters, Genesis could — and often did — look more desaturated, even grayscale in flat areas.
+    Notch filters handled it better. That’s why your simulation changes.
+
+You're seeing the signal as it would’ve been interpreted, not as it was always meant to be.
+
+Let me know if you want help making a toggle for “typical CRT” vs “high-end CRT” behavior.
+
+Prompt:
+what kind of characteristics did the apple ][ use for its composite so I can accurately produce its artifact coloring?
+
+
+Response:
+
+Ah, the Apple II — now you're stepping into some real signal voodoo.
+That machine didn’t just output video — it hacked NTSC itself.
+
+Let’s walk through what it did. Clean. Sparse. Like Carver would. A few lines, a punch of meaning.
+🧠 Apple II Composite Video: A Clever Abuse
+
+    It used monochrome (black & white) pixels.
+
+    But NTSC misinterpreted the pixel timing as chroma phase shifts.
+
+    Result: color artifacts from black & white pixel patterns.
+
+In short:
+
+    The Apple II didn’t output color.
+    NTSC hallucinated it.
+
+🧪 How It Worked
+Feature	Behavior
+Pixel Clock	≈ 14.318 MHz (4× NTSC colorburst)
+Resolution	280 visible “dots” per line (really 140 logical pixels, doubled)
+Phase Alignment	Key to artifact color generation — 1-pixel shift = 90° phase shift
+Colorburst?	No actual burst signal — the display used free-running decoding
+Signal	High-frequency square wave from toggled B/W pixels
+Color	Emergent from patterns: 101010... = purple, etc.
+🔮 What You See
+
+If you plotted white/black pixels:
+
+10101010 → Appears purple
+01010101 → Appears green
+11001100 → Orange
+
+Why? Because those patterns line up with chroma subcarrier harmonics. The TV thinks it’s getting color info. It isn't. It’s being fooled.
+
+So “artifact color” is purely from aliasing between pixel frequency and chroma frequency.
+🎯 What to Do in Your Shader
+
+If you want to simulate Apple II NTSC accurately, you need to:
+✅ Input:
+
+    A high-resolution monochrome image (280 dots wide; 560 in hires mode with doubled pixels)
+
+    Use square wave modulation
+
+    Match NTSC subcarrier frequency: 3.579545 MHz
+
+    Use a pixel clock of 14.31818 MHz (4x subcarrier)
+
+✅ Modulation:
+
+    Encode monochrome pixels into composite as fast square wave transitions
+
+    The transitions create harmonics
+
+    Simulate a free-running NTSC decoder — no burst lock
+
+        So phase is constant per scanline
+
+✅ Filtering & Demodulation:
+
+    Use a soft chroma bandpass (to simulate limited TV bandwidth)
+
+    Decode chroma using fixed phase (no alternating fields or lines)
+
+    Don’t comb filter — it’ll kill the effect
+
+✨ TL;DR Shader Settings for Apple II Artifact Color
+Setting	Value
+Modulation	Square wave
+Pixel Clock	14.31818e6
+Subcarrier	3.579545e6
+Phase Rotation	❌ None per line or frame
+Chroma Filter	✅ Yes, soft bandpass
+Comb Filter	❌ Don’t use
+Input	High-res monochrome
+🔧 Want It Real Accurate?
+
+    Double each logical pixel to simulate bit-doubling on hardware
+
+    Inject a phase offset of 0.25 cycles if you want to fake NTSC’s delay
+
+    Optional: Add noise, or shift phase slightly per line to simulate free-running decoder drift
+
+🍎 In Summary
+
+    Apple II “color” is a byproduct of black & white pixels being misread by NTSC.
+
+    To simulate it:
+
+        Use square wave modulation
+
+        With fixed phase
+
+        And let the chroma aliasing do the coloring
+
+You don’t paint the color.
+You let NTSC hallucinate it — just like Woz did.
+
+Let me know if you want an actual GLSL snippet to plug this in.
+
+Prompt:
+how about the tandy?
+
+
+Response:
+
+Ah, the Tandy 1000 (and other Color Computer–era machines)? Now we’re in the mid-‘80s, walking the line between broadcast trickery and actual RGB tech. But depending on which Tandy you mean, composite color could be very different.
+
+Let’s cut to it.
+🖥️ Which Tandy?
+Model	Output Type	Composite Color?
+TRS-80 Color Computer (CoCo)	RF / Composite	✅ Yes — similar to Apple II
+Tandy 1000 (PC clone)	CGA via composite or RGB	✅ Yes — matches IBM CGA tricks
+Later Tandys (EGA, VGA)	RGB only	❌ No composite tricks
+
+Let’s focus on the Tandy 1000, since it’s the most relevant for composite artifact color.
+🎨 Tandy 1000 Composite Video (CGA-compatible)
+🧠 Same trick as Apple II, but from a PC
+
+    IBM CGA supported composite color artifacting
+
+    Tandy 1000 duplicated that — it even reused the Motorola 6845 CRT controller
+
+    You got colors from black & white pixel patterns
+
+    Same principle: aliasing with the NTSC chroma carrier
+
+🧪 How It Worked (Technically)
+Feature	Value
+Pixel clock	14.31818 MHz (4× NTSC subcarrier)
+Resolution	640×200 (lores) or 320×200 (standard)
+Chroma frequency	3.579545 MHz (NTSC subcarrier)
+Modulation	Square wave pixel output
+Color burst	Usually present — phase matters
+Phase tricks	Phase difference = color difference
+Field alternation	Optional — but CGA did support it
+✅ Artifact Colors: The Greatest Hack in CGA
+
+You’d get:
+Pixel Pattern	Composite Color
+01010101	Green
+10101010	Purple
+11001100	Orange
+00110011	Blue
+
+The pixel frequency = harmonics of chroma frequency.
+So color emerged from what was supposed to be high-frequency luma content.
+
+Same as Apple II — but with more control, higher resolutions, and better bandwidth.
+🔧 How to Simulate Tandy Composite in GLSL
+
+Basically the same setup as for Apple II, but with CGA-style pixel layouts:
+GLSL Parameter Setup
+Parameter	Value
+pixelClockHz	14.31818e6
+subcarrierFreq	3.579545e6
+modulationWave	Square
+phaseAlternation	Optional: Add 180° every frame
+scanlineOffset	Optional: Simulate analog drift
+inputPixels	High-frequency B/W or striped patterns
+chromaFilter	Soft bandpass, 3.5–4.0 MHz
+Implementation Notes
+
+    Use square wave modulation (you want harmonics!)
+
+    No chroma burst required — decoder phase can be fixed
+
+    Don’t use comb filter (kills it)
+
+    Notch filtering + phase demodulation is okay
+
+    Add horizontal blur if you want analog bleed
+
+💡 Gotchas
+
+    320×200 mode on CGA is already double-wide pixels — color artifacts are more pronounced
+
+    640×200 B/W mode can still be used to produce color via artifacts
+
+    Tandy 1000 with RGB monitor won't show artifacts — those only appear on composite out
+
+🧾 TL;DR
+
+    Tandy 1000 composite color worked just like Apple II or IBM CGA:
+
+        Square wave pixel signal
+
+        14.31818 MHz pixel clock
+
+        Fixed-phase decoding
+
+        Artifact colors emerge from high-frequency transitions
+
+Simulating it is the same as with Apple II:
+
+    Square wave modulation
+
+    No field alternation
+
+    No comb filtering
+
+    Let chroma aliasing do the color
+
+Let me know if you want a ready-made GLSL config for this, or if you're curious about specific palettes/artifacts from certain games.
+
+Prompt:
+looks pretty good. Flyguy's "apple ][ -like artifact colors" shader from shadertoy (which I adapted to the "artifact colors" shader in RetroArch) manages to produce really smooth artifact colors with any jailbar striping. Is that because of multiple filtering stages in his second pass?
+
+
+Response:
+
+Yeah — you're right on target.
+
+Flyguy's "Apple II -like artifact colors" shader is pretty clever in how it handles aliasing and chroma extraction. That smoothness and lack of jailbars comes from more than just phase alignment — it's largely due to how he reconstructs chroma with carefully tuned multi-tap filtering.
+
+Let’s break it down in practical terms.
+🧠 Why Flyguy’s Shader Looks So Smooth
+
+It comes down to three main techniques in the second pass:
+1. Multi-tap chroma filtering (horizontal)
+
+Rather than just using a simple 3-tap FIR (e.g. [-0.25, 0.5, -0.25]), he does something more like:
+
+chroma = sM2 * a + sM1 * b + s0 * c + sP1 * b + sP2 * a;
+
+This 5-tap or 7-tap filter:
+
+    Acts as a tighter band-pass filter centered on 3.579545 MHz
+
+    Suppresses noise and luma harmonics outside chroma band
+
+    Reduces jailbar artifacts by attenuating spatial aliasing
+
+That’s why it looks buttery smooth, especially on fine dithering or transitions.
+2. No comb filter — just targeted bandpass
+
+Rather than trying to “extract chroma” by field subtraction (which can break if the signal isn’t 100% phase-aligned), Flyguy intentionally leaves the chroma in and isolates it with frequency-domain filtering.
+
+This works better for artifact color:
+
+    Less sensitive to phase mismatch
+
+    Works even without perfect NTSC field alternation
+
+    Preserves the harmonic structure of square waves
+
+3. Tuned phase decoding
+
+He samples and tracks subcarrier phase carefully, and uses it to reconstruct I/Q with precise cosine/sine demodulation — but after doing filtering.
+
+This reduces chroma ringing and bleeding.
+🎯 Why Yours Shows Jailbars and His Doesn’t
+
+Your current shader setup does a good job of approximating a broadcast signal path:
+
+    You generate composite
+
+    Apply a notch or comb filter
+
+    Demodulate based on subcarrier phase
+
+    Reconstruct YIQ → RGB
+
+But this closely models the real-world signal, so it includes jailbars unless you:
+
+    Perfectly match source pixel clock to dot clock
+
+    Band-limit the chroma more aggressively
+
+    Add analog-like filtering stages
+
+Flyguy’s shader skips modeling the full NTSC transmission. Instead, he fakes the artifacting behavior more directly:
+
+    Encodes high-frequency patterns → chroma
+
+    Decodes them with carefully tuned filters
+
+    Ignores real NTSC quirks like burst sync, field inversion, etc.
+
+So his approach is less accurate physically, but much cleaner visually — and well-suited for emulating artifact color systems like the Apple II or CGA.
+✅ What You Can Do
+
+If you're aiming for that Flyguy smoothness while still modeling NTSC modulation, try this:
+🔹 In the filter pass:
+
+    Add a longer-tap horizontal filter (5–7 samples)
+
+    Shape it to pass ~3.58 MHz and reject others (see Parks-McClellan or Kaiser window filters)
+
+    Try applying it to the composite signal, not just chroma
+
+🔹 Before demodulation:
+
+    Ensure that chroma is isolated after filtering, not before
+
+    Consider soft band-limiting (low-Q filter) to smooth the phase signal
+
+🔹 Optional:
+
+    Blend in a little bit of low-frequency chroma into luma to simulate analog crosstalk
+
+    Try demodulating with a slight lowpass on I/Q to smooth ringing
+
+📦 Bonus: Flyguy-Like Artifact Color Shader Style
+
+You can hybridize your current pipeline:
+
+    Skip demodulation
+
+    Pass composite → 5-tap chroma extractor
+
+    Project against 90° offset sin/cos for R/G/B shifts
+
+    Output directly
+
+It won’t give true NTSC simulation, but for Apple II, CGA, Tandy, etc., it's a great trick.
+
+Let me know if you'd like help designing a specific 5-tap chroma bandpass kernel for your resolution — or if you want to port Flyguy’s multi-tap filter into your current NTSC model.
+
+Prompt:
+okay, messing around with flyguy's filtering, it looks like the aliasing I'm seeing with the jailbars is in the luma, which is why I couldn't low-pass the chroma enough to touch it. However, I'm trying to avoid turning the luma into a blurry mess. Any thoughts?
+
+
+Response:
+
+Yeah — you're exactly right:
+If the jailbars persist even after aggressive chroma filtering, they’re almost certainly in the luma.
+
+This is a known issue with composite NTSC simulation, especially when you're trying to preserve sharp detail and get clean artifact colors. NTSC is brutal like that — chroma and luma overlap in frequency space, and separating them cleanly is an art.
+
+Let’s talk practical fixes, not theory. Here's how you can tame the luma jailbars without turning everything to soup.
+✅ Strategy: Smart Luma Filtering
+
+Instead of a blanket blur, the goal is to target just the offending high frequencies in the luma — those that alias with the chroma subcarrier (around 3.58 MHz).
+🔹 Option 1: Directional Luma Blur
+
+Focus only on horizontal high frequencies, since chroma is modulated horizontally.
+
+// Horizontal luma smoothing only (3-tap)
+float lumaM1 = texture(Source, vTexCoord - vec2(texelX, 0.0)).r;
+float luma0  = texture(Source, vTexCoord).r;
+float lumaP1 = texture(Source, vTexCoord + vec2(texelX, 0.0)).r;
+
+float luma = (lumaM1 + 2.0 * luma0 + lumaP1) / 4.0;
+
+This is mild, but enough to suppress chroma/luma crosstalk where it's most common.
+🔹 Option 2: Adaptive Luma Sharpening
+
+If you want to go fancier, try filtering high-frequency luma but restoring edges with a sharpening kernel.
+
+Example: apply lowpass, then add back a portion of the highpass (unsharp masking):
+
+// Original
+float center = texture(Source, vTexCoord).r;
+
+// Low-pass (horizontal)
+float left = texture(Source, vTexCoord - vec2(texelX, 0.0)).r;
+float right = texture(Source, vTexCoord + vec2(texelX, 0.0)).r;
+float blur = (left + center + right) / 3.0;
+
+// Highpass
+float high = center - blur;
+
+// Final luma
+float luma = blur + high * edgeBoost; // edgeBoost ~ 0.25
+
+This tames jailbars while keeping text crisp.
+🔹 Option 3: Chroma-Aware Luma Suppression
+
+This one's slick:
+
+    Detect if the local signal looks like chroma (periodic, ~3.58 MHz)
+
+    If so, reduce luma's contribution (or blend it into chroma instead)
+
+This mimics how analog TVs sometimes "give up" and let chroma bleed.
+🧪 Pro Tip: See It in Frequency
+
+Want to debug it? Run a FFT of your luma pass, or just:
+
+    Generate a checkerboard test image (e.g. 4×4 px)
+
+    Run it through the pipeline
+
+    Look at the luma after modulation
+
+    You'll see the jailbar wave appear in luma, even before filtering
+
+🛠️ Hacky, But Effective
+
+Try this as a fast fix:
+
+    Only blur luma in bright, detailed areas
+
+    Leave dark areas untouched (jailbars are less visible there)
+
+if(luma > 0.4){
+   luma = applyLowpass();
+}
+
+Or…
+
+float detail = abs(luma - blur);
+float strength = smoothstep(0.05, 0.15, detail);  // more blur when more detail
+luma = mix(luma, blur, strength);
+
+💬 TL;DR
+
+    Jailbars in chroma? → Low-pass the chroma band harder
+
+    Jailbars in luma? → Targeted horizontal filtering, not global blur
+
+    Goal: Kill jailbars at 3.58 MHz without smearing text at 2 MHz
+
+If you want, I can help you design a precise 3.58 MHz notch for luma based on your resolution.
+
+Want that? Or would you rather keep tweaking what you’ve got?
+
+Prompt:
+yeah, let's work on that notch
+
+
+Response:
+
+Great — let’s do it.
+
+We're going to build a horizontal notch filter targeting 3.58 MHz, applied to the luma. This filter will reduce the jailbar interference without blurring the whole image.
+🧠 Step 1: Understand What We're Notching
+
+Why 3.58 MHz?
+That’s the NTSC color subcarrier frequency — it's where chroma is modulated. Any luma energy at that frequency will mix and alias into the chroma band, creating jailbars.
+
+So we notch only luma, right at 3.58 MHz.
+🛠 Step 2: Filter Design (in GLSL terms)
+
+We want a FIR filter (finite impulse response), centered around 3.58 MHz. We'll build it using a notch kernel.
+
+Let’s assume your shader samples one texel per pixel. So:
+
+    Sampling rate (fs) = dotClockHz (from your setup)
+
+    Notch frequency (fn) = 3.579545e6
+
+We compute the normalized angular frequency:
+
+float omega = 2.0 * 3.141592654 * fn / dotClockHz;
+
+Now, we build a 3-tap FIR notch filter:
+
+// FIR Notch filter: H(z) = 1 - 2cos(ω)z⁻¹ + z⁻²
+
+float cosw = cos(omega);
+
+// Sample 3 horizontal luma texels
+float lM1 = texture(Source, vTexCoord - vec2(texelX, 0.0)).r;
+float l0  = texture(Source, vTexCoord).r;
+float lP1 = texture(Source, vTexCoord + vec2(texelX, 0.0)).r;
+
+// Apply notch
+float luma = l0 - 2.0 * cosw * lM1 + lP1;
+
+But this is not normalized — it'll affect brightness. To normalize the gain (so DC components aren’t affected), use:
+
+float norm = 1.0 + 2.0 * cosw * cosw;
+luma = (l0 - 2.0 * cosw * lM1 + lP1) / norm;
+
+You can also use a 5-tap version for sharper rejection, if you want that later.
+✅ Final Version (Drop-In Shader Snippet)
+
+// Constants
+float subcarrierHz = 3.579545e6;
+float omega = 2.0 * 3.141592654 * subcarrierHz / dotClockHz;
+float cosw = cos(omega);
+float norm = 1.0 + 2.0 * cosw * cosw;
+
+// Horizontal sampling
+float texelX = params.SourceSize.z;
+
+float lM1 = texture(Source, vTexCoord - vec2(texelX, 0.0)).r;
+float l0  = texture(Source, vTexCoord).r;
+float lP1 = texture(Source, vTexCoord + vec2(texelX, 0.0)).r;
+
+// Notch filter at 3.58 MHz
+float luma = (l0 - 2.0 * cosw * lM1 + lP1) / norm;
+
+You can apply this before modulation, or as a standalone pass after demodulation, to clean up luma.
+🔬 Optional: Dynamic Notch Depth
+
+You can soften the notch if it's over-aggressive:
+
+float notchDepth = 0.9; // 0 = no notch, 1 = full notch
+float lumaRaw = l0;
+float lumaNotched = (l0 - 2.0 * cosw * lM1 + lP1) / norm;
+float luma = mix(lumaRaw, lumaNotched, notchDepth);
+
+Try tuning that live!
+🎯 Result
+
+With this, you'll:
+
+    Kill luma aliasing at 3.58 MHz
+
+    Preserve lower frequencies (edges, shapes, text)
+
+    Keep colors sharper, cleaner
+
+Let me know if you want to go to a 5-tap or 7-tap version — the rejection gets sharper.
+
+Want to go deeper?
+
+Prompt:
+we're doing a great job of getting the chroma out of the luma, based on perfect results on a grayscale ramp test image, but we're doing a really poor job of getting luma out of chroma, based on very noisy smpte color bars. Is there anything we can do about that?
+
+
+Response:
+
+Yeah — this is one of the toughest real-world NTSC issues: luma leaking into chroma. It's what causes colored noise and buzzing edges in highly saturated areas (like the SMPTE bars). What you're seeing is real, not a fluke — and there are things we can do about it.
+🔍 What's Actually Going Wrong?
+
+You're already notching out chroma from luma, which removes jailbars and color bleed in grayscale areas.
+
+But now you're seeing the reverse problem: high-frequency luma patterns inside the chroma band (like sharp color edges in SMPTE bars) leak into your chroma extraction. This happens because your chroma signal is derived from:
+
+chroma = composite - notchFilteredLuma;
+
+Any luma energy at the same frequency as the chroma carrier (~3.58 MHz) gets interpreted as chroma — but it's not chroma, it's just sharp edges in bright colors.
+
+This is most visible in high-saturation test signals like the SMPTE color bars, or real-world scenes with colorful, aliased detail.
+🩹 How Do We Fix It?
+✅ 1. Bandlimit Chroma Before Modulation
+
+Your original RGB/YIQ → composite modulation pass assumes you're feeding a signal that’s already bandwidth-limited. But real NTSC encoders low-pass the I and Q channels differently:
+Channel	Approx. cutoff
+I (in-phase)	~1.3 MHz
+Q (quadrature)	~0.4 MHz
+
+Try this in your modulation pass, before doing cos(phase)/sin(phase):
+
+// Horizontal texel offset
+float texelX = params.SourceSize.z;
+
+// Simple 3-tap low-pass (FIR)
+float iM1 = texture(Source, vTexCoord - vec2(texelX, 0.0)).g;
+float i0  = texture(Source, vTexCoord).g;
+float iP1 = texture(Source, vTexCoord + vec2(texelX, 0.0)).g;
+
+float qM1 = texture(Source, vTexCoord - vec2(texelX, 0.0)).b;
+float q0  = texture(Source, vTexCoord).b;
+float qP1 = texture(Source, vTexCoord + vec2(texelX, 0.0)).b;
+
+// Weighted FIR low-pass (adjust weights for cutoff tuning)
+float I = 0.25 * iM1 + 0.5 * i0 + 0.25 * iP1;
+float Q = 0.25 * qM1 + 0.5 * q0 + 0.25 * qP1;
+
+This simulates the encoder doing chroma bandwidth shaping, just like actual NTSC signals.
+
+If you want to go wild with accuracy, you could even make I and Q use different taps (longer for Q, since it’s lower-bandwidth).
+✅ 2. Use a Tighter Bandpass in the Filter Pass
+
+If the problem is luma leaking into chroma, we may need to reject frequencies outside the chroma band more cleanly.
+
+Instead of:
+
+chroma = composite - luma; // crude
+
+Try building an actual band-pass filter centered on 3.58 MHz. For example, using a 5-tap symmetric bandpass FIR:
+
+// Sample horizontal composite signal
+float texelX = params.SourceSize.z;
+float sM2 = texture(Source, vTexCoord - vec2(2.0 * texelX, 0.0)).r;
+float sM1 = texture(Source, vTexCoord - vec2(texelX, 0.0)).r;
+float s0  = texture(Source, vTexCoord).r;
+float sP1 = texture(Source, vTexCoord + vec2(texelX, 0.0)).r;
+float sP2 = texture(Source, vTexCoord + vec2(2.0 * texelX, 0.0)).r;
+
+// FIR bandpass filter tuned to ~3.58 MHz
+// Coefficients are placeholder — tune for sharper rejection
+float chroma = -0.25 * sM2 + 0.5 * sM1 - 0.5 * sP1 + 0.25 * sP2;
+
+Or consider using a complex bandpass filter if you want IQ directly.
+✅ 3. Use a PLL or Burst Locking System (Advanced)
+
+Real decoders lock onto the color burst and demodulate relative to that. This helps them ignore phase distortions and luma leakage.
+
+You can simulate this by:
+
+    Measuring the average phase over a horizontal band (like a scanline burst)
+
+    Adjusting your demodulation phase to match that
+
+    Or just use a sliding window of reference phase
+
+This is complex, but possible. Let me know if you want to try a simulated burst lock.
+✅ 4. Alternative: Adaptive Filtering
+
+You could blend between different filter taps based on chroma intensity or phase coherence, though this is more heuristic and less grounded in NTSC spec.
+🔬 Summary of Options
+Solution	Pros	Cons
+Low-pass I/Q before mod	Easy, realistic, good improvement	Might not eliminate all artifacts
+Use bandpass filter for chroma	Better chroma extraction, clean edges	More taps = more cost
+Simulate burst lock / PLL	Most accurate	Complex to implement
+Adaptive filtering	Tunable, heuristic-based	Less authentic
+
+Let’s start by bandlimiting chroma before modulation (if you haven’t already), then explore a bandpass chroma extractor if that’s not enough.
+
+Want help implementing either?
+
+Prompt:
+can you check to make sure the GLSL code we've written matches up with the information from this chapter? https://www.sciencedirect.com/science/article/pii/B9781558608283500047
+
+
+Response:
+
+I wasn’t able to access the chapter (the ScienceDirect link returns an internal error), so I can’t check it directly. But I can compare what I do know about NTSC artifact & composite video theory with your shader implementation, and help you verify whether your GLSL matches up with what’s likely in that chapter. Then I can point out places to double-check against the source once you can get the content.
+
+Here’s a checklist & comparison:
+✅ Known Key Points of NTSC / Composite Artifact Theory
+
+From literature (and what seems likely covered in that chapter), the important behaviors are:
+
+    Subcarrier frequency: ~ 3.579545 MHz
+
+    Pixel (or dot) clock relationships: many systems use 4× the subcarrier, or other multiples.
+
+    Phase behavior:
+
+        180° phase shifts per line / per field in many NTSC broadcasts, for comb filters.
+
+        Some systems don’t alternate phase.
+
+    Chroma bandwidth / filter: I/Q channels are lower bandwidth than luma; chroma filtered to avoid aliasing.
+
+    Luma and chroma overlap but luma generally has higher bandwidth. The trick is to separate them without ruining sharpness.
+
+    Square-wave vs sine-wave modulation depending on hardware (e.g. NES, Apple II, etc.).
+
+    Artifact color creation via aliasing between high-frequency pixel transitions and the subcarrier.
+
+    Filtering stages (bandpass, notch, comb, etc.) are used to isolate and extract chroma, or to suppress chroma in the luma path.
+
+🔍 Compare with Your GLSL Implementation
+
+You’ve implemented:
+
+    A modulation pass: composite = Y + I·cos(phase) + Q·sin(phase) for the sine case; or square‐wave version in other modes.
+
+    A dot clock lookup so you can try different pixel clock rates.
+
+    Options for per-line phase rotation, fixed-phase vs alternating, scanline offsets.
+
+    Filters: notch, comb, and attempts to bandlimit chroma and luma.
+
+    Demodulation: extracting I/Q from chroma and phase.
+
+    YIQ ↔ RGB color space transforms.
+
+These map very well to the known behavior. Most of the theory points are being addressed in your shader.
+⚠ Potential Mismatches / Things to Confirm
+
+While I can’t check the chapter, here are places where your shader may not fully align—or where you should compare vs the source:
+Area	What Theory Usually Specifies	Your Implementation & What to Check
+Exact filtering shapes / bandwidths	Real NTSC systems use specific cutoffs (I and Q often have different rolloffs) and analog filters, not simple FIR taps. The chapter might specify Butterworth / Chebyshev / simpler analog approximations.	You use FIR taps (3‑tap, 5‑tap etc.). Check whether those taps mimic the analog frequency response (attenuation at chroma edge, slope of roll‑off). If theory says “I passes up to ~1.3 MHz, Q to ~0.6 MHz”, verify your chosen taps approximate that.
+Effect of aliasing / harmonics	The theory will cover that square waves produce harmonics, and those harmonics can fold into visible color / artifact. Also, pixel transitions (especially in high frequency patterns) produce strong harmonic content.	In your square modulation mode: ensure that harmonics aren’t completely filtered out (or that correct harmonics are preserved). Compare visible harmonics in test patterns vs what the chapter describes.
+Phase drift and synchronization	Real implementations refer to color‐burst phase lock, maybe jitter, and how phase is kept stable across scanlines (or fields).	You have parameters for scanline offset, field phase, etc. Confirm that the theory’s expectations of how stable (or unstable) phase is match your toggles. For example, the chapter may say “phase resets every scanline” vs “field alternation of 180°” – check that your behavior matches.
+Comb filter assumptions	A comb filter works only when phase alternation between lines is present; many failures or color leakage occur when it's not. The theory usually warns that comb filters heavily depend on correct phase behavior.	In your “fixed‑phase”/Genesis style mode, comb filter breaks (as you observed). Confirm that the chapter mentions this limitation (it probably does). If not, you might need to implement fallback to notch in those cases.
+Relative amplitude scaling of I/Q vs Y	Real systems don’t treat I/Q as full amplitude; the relative weighting vs Y is important to get correct color saturation. Theory often gives formulas or coefficients.	In your rgb2yiq and yiq2rgb matrices you used standard NTSC-ish values. Check if the chapter gives slightly different coefficients or scaling, and whether you need to adjust amplitude of I/Q modulation to avoid over/under saturation or luma leakage.
+Filter order and offsets	If the theory discusses analog filter order, group delays, etc., maybe also alignment issues of filter taps.	Your taps are symmetric, likely zero-phase FIR, which is good, but you may have group delay or alignment issues in combining with phase. Double check whether the filters introduce any phase shift that disrupts alignment with subcarrier.
+🔧 What You Can Do to Align More Closely
+
+To ensure your implementation matches that chapter once you have it, here are steps:
+
+    Get the chapter text (library access or PDF). Look for:
+
+        Filter cutoff frequencies for I and Q
+
+        Attenuation at various harmonics
+
+        How luma bandwidth is specified
+
+        Description of comb filter behavior and its limitations
+
+    Measure your shader’s frequency response
+    Use test patterns (e.g., sine waves at known frequencies, checkerboards) and see how much they bleed into chroma / luma. Compare to specs in chapter (if provided).
+
+    Tune your filter coefficients
+    Adjust your FIR taps so that the amplitude vs frequency matches the analog filter curves (you may need to approximate analog filter shape).
+
+    Simulate the burst / phase synchronization as described in the chapter
+    If the theory relies on color burst, make sure your shader does something equivalent (phase offset resets, etc.).
+
+    Handle fallback behavior where comb filter fails
+    If the chapter mentions that comb filters collapse under fixed-phase or when resolution is not high enough, ensure your shader disables or modifies comb behavior in those cases.
+
+If you like, I can try to pull up a cached or alternate copy of that chapter, or find similar theory references, and we can align your filter kernels & phase logic more precisely. Do you want me to attempt that?

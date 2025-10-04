@@ -1,0 +1,23 @@
+shaders = 5
+
+shader0 = shaders/ntsc-hizz/rgb-to-yiq.slang
+alias0 = yiqPass
+float_framebuffer0 = true
+scale_type0 = source
+scale_x0 = 1.0
+
+shader1 = shaders/ntsc-hizz/ntsc-modulate.slang
+alias1 = modPass
+float_framebuffer1 = true
+
+shader2 = shaders/ntsc-hizz/filter-composite.slang
+alias2 = filterPass
+float_framebuffer2 = true
+
+shader3 = shaders/ntsc-hizz/ntsc-demodulate.slang
+alias3 = demodPass
+float_framebuffer3 = true
+
+shader4 = shaders/ntsc-hizz/yiq-to-rgb.slang
+scale_type4 = source
+scale_x4 = 1.0
